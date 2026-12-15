@@ -21,6 +21,26 @@ public final class ReplayWriter {
     private final List<byte[]> frames=new ArrayList<>();
     private final List<Long> timestamps=new ArrayList<>();
     ReplayWriter(PracticeActivity owner){activity=owner;app=owner.getApplicationContext();}
+    // Overwrite one record per swing so relabelling never duplicates examples.
+    @JavascriptInterface public synchronized boolean review(String payload){
+        if(payload==null||payload.length()>18000)return false;
+        try{
+            org.json.JSONObject obj=new org.json.JSONObject(payload);
+            String id=obj.getString("id");
+            if(!id.matches("[0-9]{13}-[0-9]{1,6}")||!id.startsWith(obj.getLong("match")+"-"))return false;
+            File root=app.getExternalFilesDir(null);
+            if(root==null)return false;
+            File dir=new File(root,"reviews");
+            if(!dir.isDirectory()&&!dir.mkdirs())return false;
+            android.util.AtomicFile file=new android.util.AtomicFile(new File(dir,id+".json"));
+            FileOutputStream out=file.startWrite();
+            try{
+                out.write(obj.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                file.finishWrite(out);
+            }catch(IOException e){file.failWrite(out);return false;}
+            return true;
+        }catch(Exception ex){return false;}
+    }
     @JavascriptInterface public synchronized boolean begin(){
         if(busy.get()||Build.VERSION.SDK_INT<29)return false;
         frames.clear();timestamps.clear();return true;

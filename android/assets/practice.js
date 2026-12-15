@@ -7,11 +7,12 @@ function live(on){
   $('#live').hidden=!on;$('#home').hidden=on;video.hidden=true;
   $('#elapsed').textContent='0:00';$('#stop').textContent='Cancel';
 }
+const net=new StrokeNet(window.strokeWeights);
 const lock=new PlayerLock();
-let match=null,until=-1;
+let match=null,until=-1,estimateUntil=-1;
 const now=()=>performance.now()/1000;
 function resetMotion(){
-  detector.reset();personal.samples=[];lastEvent='';until=-1;
+  net.clear();detector.reset();personal.samples=[];lastEvent='';until=-1;
   $('#personal').hidden=true;
 }
 canvas.onclick=e=>{
@@ -114,15 +115,28 @@ async function start(){
             resetMotion();
             message(lock.target?'Target obscured · Counting paused':lock.lost?'Lock lost · Tap your player again':lock.people.length?'Tap your player’s chest to lock':'Looking for players…');
           }else{
+          net.observe(previous,p,canvas.width/canvas.height)
+          const pending=net.waiting[0]
+          net.step(previous)
+          if(previous>estimateUntil)$('#personal').hidden=true
+          if(pending?.result.shot){
+            estimateUntil=previous+1.3
+            $('#personal').hidden=false
+            $('#personal').textContent='#'+(pending.result.index+1)+' · '+pending.result.shot
+          }
           personal.observe(previous,p,$('#hand').value==='right'?'Right':'Left',canvas.width,canvas.height)
           const kind=detector.update(previous,p,$('#hand').value,canvas.width/canvas.height);
           match.frame(now(),true,kind);
           if(kind){
             const guess=personal.predict(previous)
-            window.replays.mark(previous,match.events.at(-1)[0],detector,guess)
-            $('#personal').hidden=!guess;$('#personal').textContent=guess?'Model estimate · '+guess:''
+            const gap=match.events.length<2?Infinity:match.events.at(-1)[0]-match.events.at(-2)[0]
+            const result={index:match.events.length-1,gap,hand:$('#hand').value,version:net.model.version}
+            match.results.push(result)
+            net.waiting.push({t:previous,result})
+            window.replays.mark(previous,match.events.at(-1)[0],detector,guess,result)
+            if(guess){estimateUntil=previous+.5;$('#personal').hidden=false;$('#personal').textContent='Model estimate · '+guess}
             until=previous+.85;lastEvent=kind==='Smash attempts'?'Possible smash':kind==='Backhands'?'Possible backhand':'Swing';refresh()}
-          if(previous>=until&&lastEvent){lastEvent='';$('#personal').hidden=true}
+          if(previous>=until&&lastEvent){lastEvent=''}
           message('Locked · '+(lastEvent?'#'+match.events.length+' '+lastEvent:
             p[$('#hand').value==='right'?16:15].visibility<.38?'Wrist hidden':'Ready · '+match.events.length+' swings'));
           }

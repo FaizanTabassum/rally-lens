@@ -62,7 +62,7 @@ function boot(){
     performance:{now:()=>20000},cancelAnimationFrame(){}})
   const html=fs.readFileSync(__dirname+'/assets/camera.html','utf8')
   for(const [,src] of html.matchAll(/<script src="([^"]+)"/g)){
-    vm.runInContext(fs.readFileSync(__dirname+'/assets/'+src,'utf8'),env)
+    vm.runInContext(src==='weights.js'?'window.strokeWeights='+fs.readFileSync(__dirname+'/../artifacts/mobile.json','utf8'):fs.readFileSync(__dirname+'/assets/'+src,'utf8'),env)
   }
   return {nodes,env}
 }
@@ -108,3 +108,18 @@ actions.update(.8,player(.5,0,-1),'right',1)
 actions.update(.98,player(.5,0,.15),'right',1)
 assert(actions.candidates.includes('Drops'))
 console.log('Replay filters, overlap, pre-roll, early finish and movement candidates passed')
+const Net=require('./assets/classify')
+const net=new Net(require('../artifacts/mobile.json'))
+for(let i=0;i<=10;i++)net.observe(i/10,player(.4+i/100),1)
+const seq=net.sequence(.5)
+assert.equal(seq.length,12)
+assert.equal(seq[0].length,24)
+assert(seq.flat().every(Number.isFinite))
+const result9={gap:1}
+net.waiting.push({t:.5,result:result9})
+net.predict=()=>({shot:'long serve'})
+net.step(1)
+assert.equal(result9.shot,'unsure')
+net.clear()
+assert.equal(net.sequence(.5),undefined)
+console.log('Skeleton extraction and rapid exchange serve suppression passed')

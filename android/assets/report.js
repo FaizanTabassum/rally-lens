@@ -7,7 +7,7 @@ class Match {
     this.last=t
     this.tracked=0
     this.visible=false
-    this.events=[]
+    this.events=[];this.results=[]
     this.counts=Object.fromEntries(strokes.map(k=>[k,0]))
   }
   frame(t,visible,kind){
@@ -20,7 +20,7 @@ class Match {
     }
   }
   finish(t){
-    return {date:this.date,duration:t-this.start,tracked:this.tracked,events:this.events}
+    return {date:this.date,duration:t-this.start,tracked:this.tracked,events:this.events,shots:this.results.map(r=>r.shot||"unsure")}
   }
 }
 function summarize({duration,events}){
@@ -47,6 +47,11 @@ else {
     const game=games[index],{duration,tracked,events}=game
     get('jump').hidden=!game.picks?.length
     get('jump').textContent='Replays ('+(game.clips||[]).length+')'
+    const shots=(game.shots||[]).slice()
+    for(const clip of game.clips||[])if(clip.review)shots[clip.index]=clip.review
+    const mix=new Map()
+    for(const shot of shots)mix.set(shot,(mix.get(shot)||0)+1)
+    get('shotSummary').textContent=shots.length?'Stroke estimates with corrections · '+[...mix].map(([k,n])=>k+' '+n).join('  /  '):''
     window.replays.render(game)
     const {step,bins,counts,totals,peak,best}=summarize(game)
     const total=events.length

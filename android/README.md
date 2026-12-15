@@ -1,4 +1,4 @@
-# Rally Lens for Android 0.8
+# Rally Lens for Android 0.9
 
 This source build uses dev.rallylens. The app opens directly into a
 landscape-only live camera practice screen. It does not import or upload
@@ -69,3 +69,5 @@ Saving removes the temporary copy after publication. Record with consent.
 Run node android/test-live.js and node android/test-replay.js. On device,
 check the first and last clips, portrait-free landscape playback, overlapping
 shots, storage-full handling, and Gallery playback after restarting the app.
+
+See [mobile stroke learning](../MOBILE_TRAINING.md) for reviews and training.

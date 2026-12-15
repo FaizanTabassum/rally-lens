@@ -10,10 +10,10 @@ class ReplayBuffer {
     this.ring.push(frame)
     for(const c of this.pending)if(frame.t<=c.end)c.frames.push(frame)
   }
-  mark(t,at,candidates){
+  mark(t,at,candidates,result){
     const names=candidates.filter(k=>this.selected.includes(k))
-    if(!names.length&&!this.selected.includes('All swings'))return
-    this.pending.push({at,end:t+1.5,label:names.join(' / ')||candidates[0],
+    if(!result&&!names.length&&!this.selected.includes('All swings'))return
+    this.pending.push({at,result,names,end:t+1.5,label:names.join(' / ')||candidates[0],
       frames:this.ring.filter(f=>t-f.t<=2)})
   }
   take(t){
@@ -94,13 +94,17 @@ else {
  }
  function flush(s,t){
    for(const c of s.buffer.take(t)){
+     const r=c.result
+     const filter={smash:'Smash attempts',drop:'Drops','short serve':'Serves','long serve':'Serves'}[r?.shot]
+     if(r&&!c.names.length&&!s.game.picks.includes('All swings')&&!s.game.picks.includes(filter))continue
      const id=s.game.date+'-'+s.seq++
      const meta={id,label:c.label,at:c.at,state:'pending'}
+     if(r)Object.assign(meta,{shot:r.shot||'unsure',index:r.index,hand:r.hand,version:r.version,trainable:!!r.seq})
      s.game.clips.push(meta)
      s.writes.push(Promise.all(c.frames.map(async f=>({t:f.t,blob:await f.blob}))).then(async frames=>{
        frames=frames.filter(f=>f.blob)
        if(frames.length<2)throw Error('Short clip')
-       await query('put',id,frames)
+       await query('put',id,r?.seq?{frames,seq:r.seq}:frames)
        meta.state='ready'
      }).catch(()=>meta.state='failed'))
    }
@@ -120,12 +124,12 @@ else {
      flush(s,t)
    }catch{s.game.captureError=true}
  }
- function mark(t,at,detector,guess){
+ function mark(t,at,detector,guess,result){
    if(!session)return
-   const candidates=detector.candidates.slice()
+   const candidates=detector.candidates.filter(k=>k!=='Serves'||!(result?.gap<2.5))
    const extra={Serve:'Serves',Drop:'Drops',Smash:'Smash attempts'}[guess]
-   if(extra&&!candidates.includes(extra))candidates.push(extra)
-   session.buffer.mark(t,at,candidates)
+   if(extra&&!(extra==="Serves"&&result?.gap<2.5)&&!candidates.includes(extra))candidates.push(extra)
+   session.buffer.mark(t,at,candidates,result)
  }
  function finish(game){
    const s=session;session=null
@@ -170,6 +174,40 @@ else {
      if(!writer.finish())window.replayResult(false)
    })
  }
+ function reviewRow(c,game,box){
+   const div=document.createElement('div')
+   div.className='review'
+   const select=document.createElement('select')
+   select.setAttribute('aria-label','Correct stroke')
+   for(const shot of [...window.strokeWeights.labels,'pickup','no hit','unsure'])select.append(new Option(shot,shot))
+   select.value=c.review||c.shot
+   const side=document.createElement('select')
+   side.setAttribute('aria-label','Stroke side')
+   for(const name of ['Side unknown','Forehand','Backhand'])side.append(new Option(name,name))
+   side.value=c.side||'Side unknown'
+   const ok=document.createElement('button'),note=document.createElement('span')
+   ok.textContent=c.review?'Update':c.shot==='unsure'?'Submit':'Correct'
+   select.onchange=()=>{ok.textContent='Submit';note.textContent=''}
+   side.onchange=select.onchange
+   note.textContent=c.review?'Reviewed':c.trainable?'':'Limited pose · stats only'
+   div.append(select,side,ok,note);box.append(div)
+   ok.onclick=async()=>{
+     if(exporting||c.state!=='ready')return
+     ok.disabled=true
+     try{
+       if(c.trainable){
+         const data=await query('get',c.id)
+         if(!data?.seq||!window.GalleryWriter.review(JSON.stringify({
+           id:c.id,match:game.date,at:c.at,hand:c.hand,version:c.version,
+           predicted:c.shot,shot:select.value,side:side.value,seq:data.seq
+         })))throw Error('Storage failed')
+       }
+       c.review=select.value;c.side=side.value
+       window.clipsChanged(game)
+     }catch{note.textContent='Could not save. Try again.'}
+     finally{ok.disabled=false}
+   }
+ }
  function render(game){
    stopPlayer()
    const token=++view,box=el('clipList')
@@ -184,12 +222,13 @@ else {
      row.className='clip'
      let armed=false
      const title=document.createElement('span')
-     title.textContent=matchClock(c.at)+' · '+c.label
+     title.textContent=matchClock(c.at)+' · '+(c.review||c.shot||c.label)
      row.append(title);box.append(row)
      if(c.state!=='ready'){
        row.append({saved:'Saved to Gallery',deleted:'Deleted',pending:'Preparing…',failed:'Clip unavailable'}[c.state])
        continue
      }
+     if(c.shot)reviewRow(c,game,box)
      for(const name of ['Play','Keep in Gallery','Delete']){
        const button=document.createElement('button')
        button.textContent=name;row.append(button)
@@ -206,7 +245,8 @@ else {
              stopPlayer()
              await query('delete',c.id);c.state='deleted'
            }else{
-             const frames=await query('get',c.id)
+             const data=await query('get',c.id)
+             const frames=data?.frames||data
              if(token!==view||c.state!=='ready')return
              if(!frames)throw Error('Missing clip')
              if(name==='Play'){play(frames);el('screen').scrollIntoView({block:'nearest'});return}

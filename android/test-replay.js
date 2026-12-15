@@ -1,12 +1,12 @@
 // Simulated WebView storage and native bridge. Device codecs still need device tests.
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict')
 const nodes={},db=new Map(),sent=[]
-const element=()=>({children:[],removeAttribute(){},scrollIntoView(){},
+const element=()=>({children:[],setAttribute(){},removeAttribute(){},scrollIntoView(){},
   append(...items){this.children.push(...items)},replaceChildren(){this.children=[]},
   getContext:()=>({fillRect(){},drawImage(){}}),toBlob(fn){fn('frame')}})
 const get=id=>nodes[id]??=element()
-const win={}
-const env=vm.createContext({window:win,matchClock:String,localStorage:{getItem(){},setItem(){}},
+const win={strokeWeights:require('./../artifacts/mobile.json')}
+const env=vm.createContext({window:win,Option:class{},matchClock:String,localStorage:{getItem(){},setItem(){}},
  document:{createElement:element,getElementById:get},setTimeout(){},start(){},
  URL:{createObjectURL:()=> 'playback'},FileReader:class{readAsDataURL(blob){this.result='test,'+blob;this.onload()}},
  indexedDB:{open(){
@@ -55,6 +55,26 @@ async function test(){
  await row(1)[3].onclick()
  assert.equal(g.clips[1].state,'deleted')
  assert.equal(db.size,0)
+ const game={date:1700000000000}
+ api.begin(game)
+ const seq=Array.from({length:12},()=>Array(24).fill(.1))
+ for(let i=0;i<40;i++){
+   api.capture({videoWidth:640,videoHeight:360},i/10)
+   if(i===16)api.mark(1.6,1.6,{candidates:['Other swings']},null,
+      {index:0,shot:'smash',seq,hand:'right',version:'test'})
+ }
+ const done=new Promise(resolve=>win.clipsChanged=resolve)
+ api.finish(game);await done;api.render(game)
+ assert.equal(game.clips.length,1)
+ let saved
+ win.GalleryWriter.review=payload=>{saved=JSON.parse(payload);return true}
+ win.clipsChanged=api.render
+ row(1)[0].value='clear';row(1)[1].value='Forehand'
+ await row(1)[2].onclick()
+ assert.equal(saved.shot,'clear');assert.equal(saved.side,'Forehand')
+ assert.deepEqual(saved.seq,seq);assert(!('frames' in saved))
+ assert.equal(game.clips[0].review,'clear')
+ console.log('Mobile label and pose-only review passed')
  console.log('Replay storage, playback, export failure/retry and confirmed deletion passed')
 }
 test().catch(err=>{console.error(err);process.exitCode=1})

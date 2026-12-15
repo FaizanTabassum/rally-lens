@@ -13,6 +13,8 @@ temp="$(mktemp -d)"
 trap 'rm -rf "$temp"' EXIT
 mkdir -p "$temp/classes" "$temp/dex"
 cp -R assets "$temp/assets"
+printf 'window.strokeWeights=' > "$temp/assets/weights.js"
+cat "${RALLY_STROKES:-../artifacts/mobile.json}" >> "$temp/assets/weights.js"
 if [[ -n "${RALLY_MODEL:-}" ]]; then
     python3 - "$RALLY_MODEL" "$temp/assets/learned.js" <<'PYTHON'
 import json,sys

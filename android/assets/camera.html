@@ -72,6 +72,10 @@ aside{padding:clamp(10px,4vh,24px) 14px;display:flex;flex-direction:column;justi
 .clip span{flex:1}
 .clip button{padding:8px 12px}
 #still{display:block;max-width:100%;height:50vh;margin:auto;object-fit:contain}
+#shotSummary{padding:12px 0;line-height:1.6;font-size:14px;color:#d5fb72}
+.review{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.review button,.review select{font-size:13px;padding:7px 10px}
+.review span{font-size:13px;color:#d5fb72}
 </style><section id="home">
 <svg class="art" preserveAspectRatio="xMidYMid slice" viewBox="0 0 480 390" aria-hidden="true">
 <defs>
@@ -114,7 +118,7 @@ aside{padding:clamp(10px,4vh,24px) 14px;display:flex;flex-direction:column;justi
 <label><input type="checkbox" id="pick4">Other swings</label>
 <label><input type="checkbox" id="pick5">All swings</label>
 </div>
-<p>Serve and drop estimates can overlap other strokes. Silent clips include everyone in view. Get permission before recording.</p>
+<p>Choose All swings to label every detected swing. Review before keeping or deleting. Confirmed poses stay on this phone for training. Silent clips include everyone in view. Get permission before recording.</p>
 <div class="actions"><button id="cancelOptions">Back</button><button class="primary" id="startReplay">Start camera</button></div></section>
 <section id="live" hidden><main><video muted playsinline hidden></video><canvas></canvas><div id="status" role="status"></div></main>
 <aside><div class="liveHeader"><i></i>LIVE <span id="elapsed">0:00</span></div><output id="stats" class="stats"></output><p id="personal" hidden></p><button id="stop">Cancel</button></aside></section>
@@ -126,6 +130,6 @@ aside{padding:clamp(10px,4vh,24px) 14px;display:flex;flex-direction:column;justi
 <section class="card"><h2>Stroke breakdown</h2><div id="mix"></div></section>
 </div><p id="peak"></p>
 <small>Estimated movements from first lock to finish. Gaps in tracking can lower counts. <span id="saveNote"></span></small>
-<section id="highlights" hidden><h2>Review replays</h2><p id="clipNote" role="status"></p>
+<div id="shotSummary"></div><section id="highlights" hidden><h2>Review replays</h2><p id="clipNote" role="status"></p>
 <div id="screen" hidden><img id="still" alt="Replay"></div><div id="clipList"></div></section>
-</section><script src="learned.js"></script><script src="personal.js"></script><script src="target.js"></script><script src="motion.js"></script><script src="replay.js"></script><script src="report.js"></script><script src="practice.js"></script></html>
+</section><script src="learned.js"></script><script src="personal.js"></script><script src="target.js"></script><script src="motion.js"></script><script src="replay.js"></script><script src="report.js"></script><script src="weights.js"></script><script src="classify.js"></script><script src="practice.js"></script></html>
