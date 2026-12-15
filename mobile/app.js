@@ -1,4 +1,9 @@
 const el=id=>document.getElementById(id), v=el('video')
+const androidHost=location.hostname==='appassets.androidplatform.net'
+if(androidHost){
+ el('cameraLink').hidden=false
+ el('export').textContent='Copy CSV'
+}
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 let rows=[],index=0,stopAt=Infinity,source
 const types=['Unknown','Smash','Drop','Clear','Lift','Drive','Push','Block','Net shot','Cross-net','Net kill','Serve','Pickup','Ignore']
@@ -52,8 +57,19 @@ el('apply').onclick=()=>{
  r.hand=r.kind==='hit'?el('side').value:'Unknown'
  r.edited=true;render()
 }
-el('export').onclick=()=>{
+el('export').onclick=async()=>{
  const csv=['match_seconds,clip_seconds,kind,stroke,hand,edited',...rows.map(r=>[r.match,r.t,r.kind,r.shot,r.hand,!!r.edited].map(value=>'"'+String(value).replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(','))].join('\n')
+ if(androidHost){
+  try{await navigator.clipboard.writeText(csv);el('notice').textContent='CSV copied.'}
+  catch{
+   const box=document.createElement('textarea')
+   box.value=csv
+   el('notice').textContent='Select and copy this CSV.'
+   el('notice').append(box)
+   box.select()
+  }
+  return
+ }
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='Rally-Lens-Review.csv';a.click()
  setTimeout(()=>URL.revokeObjectURL(a.href),30000)
