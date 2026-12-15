@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+: "${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK}"
+: "${JAVA_HOME:?Set JAVA_HOME to a JDK 17 or later}"
+export JAVA_HOME
+export PATH="$JAVA_HOME/bin:$PATH"
+tools="$ANDROID_HOME/build-tools/36.0.0"
+platform="$ANDROID_HOME/platforms/android-36/android.jar"
+out="${1:-$PWD/build/Rally-Lens.apk}"
+mkdir -p "$(dirname "$out")"
+temp="$(mktemp -d)"
+trap 'rm -rf "$temp"' EXIT
+mkdir -p "$temp/classes" "$temp/dex"
+cp -R assets "$temp/assets"
+cp ../mobile/{index.html,core.js,app.js} "$temp/assets/"
+"$tools/aapt2" compile --dir res -o "$temp/resources.zip"
+"$tools/aapt2" link -I "$platform" -A "$temp/assets" --manifest AndroidManifest.xml -o "$temp/resources.apk" "$temp/resources.zip"
+find src -name '*.java' -print > "$temp/sources"
+javac --release 17 -classpath "$platform" -d "$temp/classes" @"$temp/sources"
+jar --create --file "$temp/classes.jar" -C "$temp/classes" .
+"$tools/d8" --min-api 26 --lib "$platform" --output "$temp/dex" "$temp/classes.jar"
+(cd "$temp/dex" && zip -q -0 "$temp/resources.apk" classes*.dex)
+"$tools/zipalign" -f -p 4 "$temp/resources.apk" "$temp/aligned.apk"
+key="${RALLY_LENS_DEBUG_KEYSTORE:-$PWD/build/debug.keystore}"
+mkdir -p "$(dirname "$key")"
+if [ ! -f "$key" ]; then
+    keytool -genkeypair -keystore "$key" -storepass android -keypass android \
+        -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Rally Lens Debug"
+fi
+"$tools/apksigner" sign --ks "$key" --ks-key-alias androiddebugkey --ks-pass pass:android --v4-signing-enabled false --out "$out" "$temp/aligned.apk"
+"$tools/apksigner" verify --verbose "$out"

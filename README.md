@@ -150,3 +150,7 @@ Run node mobile/test.js for logic tests. To bundle an offline review page
 with private media, run the following and keep the output outside Git.
 
     python3 mobile/pack.py clip.mp4 replay.events.csv ../session.html
+
+## Android app
+
+See [Android setup and contributor handoff](android/README.md) for the installable phone build.
