@@ -1,4 +1,10 @@
-# Rally Lens · laptop stroke models
+# Rally Lens · Badminton coach and match tracker
+
+[Product roadmap and milestones](ROADMAP.md)
+
+The next milestone is synchronized Android camera and Wear OS motion capture. Live earphone coaching, session review and community features are planned. The current implementation runs offline on a laptop.
+
+## Laptop stroke models
 
 Two supervised classifiers trained on professional singles stroke clips on a Mac. One predicts 12 stroke families. The other predicts the dataset's backhand flag. The weights, scaler, classes, and layer biases are stored in plain NumPy archives.
 
