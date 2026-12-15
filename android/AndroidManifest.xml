@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application android:theme="@style/AppTheme" android:label="Rally Lens" android:allowBackup="false">
-        <activity android:name=".PracticeActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden"
+        <activity android:name=".PracticeActivity" android:exported="true" android:screenOrientation="landscape" android:configChanges="orientation|screenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

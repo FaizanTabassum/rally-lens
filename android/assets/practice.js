@@ -42,8 +42,8 @@ function stopPractice(){
   draw(null);$('#stop').style.display='none';message('Practice stopped.');
 }
 window.stopPractice=stopPractice;
-function refresh(){ $('#stats').textContent=Object.entries(counts).map(([k,v])=>k+' · '+v).join('\n') }
-async function start(file){
+function refresh(){ $('#stats').innerHTML=Object.entries(counts).map(([k,v])=>'<span>'+k+'</span><b>'+v+'</b>').join('') }
+async function start(){
   stopPractice();const id=run;
   counts={'Smash attempts':0,'Backhands':0,'Other swings':0};refresh();
   personal.samples=[];$('#personal').textContent=modelInfo;detector.reset();lastEvent='';$('#stop').style.display='block';
@@ -53,16 +53,12 @@ async function start(file){
     if(!loading)loading=poseModel().finally(()=>{loading=null});
     const engine=await loading;
     if(id!==run)return;
-    stage=file?'video':'camera';
-    if(file){url=URL.createObjectURL(file);video.src=url}
-    else{
-      message('Opening rear camera…');
-      const media=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:540}}});
-      if(id!==run){media.getTracks().forEach(t=>t.stop());return}
-      stream=media;video.srcObject=stream;
-    }
+    stage='camera';
+    message('Opening rear camera…');
+    const media=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+    if(id!==run){media.getTracks().forEach(t=>t.stop());return}
+    stream=media;video.srcObject=stream;
     await video.play();if(id!==run)return;
-    video.onended=()=>{stopPractice();message('Video complete. Final counts are shown.')};
     let previous=-1;
     function tick(){
       if(run!==id)return;
@@ -89,11 +85,10 @@ async function start(file){
   }catch(err){
     if(run!==id)return;
     stopPractice();
-    message(stage==='model'?'Model could not load. Check internet access and tap Start camera or open the video again.':
-      stage==='camera'?'Camera could not start. Allow camera access and retry.':'Could not play this video. Try an MP4.');
+    message(stage==='model'?'Pose model could not load. Check internet access, then tap Start live camera again.':
+      'Camera could not start. Allow camera access in Android settings, then retry.');
   }
 }
-$('#camera').onclick=()=>start(null);
-$('#file').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)start(file)};
+$('#camera').onclick=()=>start();
 $('#stop').onclick=stopPractice;$('#stop').style.display='none';
 $('#hand').onchange=()=>detector.reset();

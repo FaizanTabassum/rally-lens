@@ -1,7 +1,8 @@
 # Rally Lens for Android 0.3
 
-This source build uses dev.rallylens. The earlier Rally Play preview was
-a separate demo package. This build does not ship match footage or keys.
+This source build uses dev.rallylens. The app opens directly into a
+landscape-only live camera practice screen. It does not import or upload
+video files. This build does not ship match footage or keys.
 
 ## Build from the repository root
 
@@ -18,9 +19,9 @@ as production releases.
 
 ## Collaboration handoff
 
-- Edit shared Review, Practice and Progress screens in mobile/. The build
-  stages them automatically. The Android dashboard opens the camera screen
-  in another activity instance. Android Back returns to the dashboard.
+- Edit the live camera tracker in android/assets/. It loads MediaPipe over
+  HTTPS and uses wrist-motion heuristics. The laptop v9 model only supplies
+  predictions through imported event CSVs.
 - Edit the one-player camera tracker in android/assets/. It loads MediaPipe
   over HTTPS and uses wrist-motion heuristics. The laptop v9 model only
   supplies predictions through imported event CSVs.
@@ -31,10 +32,6 @@ as production releases.
 
 ## Device checklist
 
-1. Open the live tracker, grant camera access and verify the overlay.
-   Return with Android Back and check camera shutdown.
-2. Open the original clip and corresponding events CSV. Correct an event
-   and copy the CSV. Reopening the app can discard unsaved edits.
-3. Complete a timed drill and check Progress. Voice reminders depend on
-   WebView speech support and current output routing. They are not live
-   technique feedback. Watch integration remains pending.
+1. Launch in landscape, grant camera access and verify the pose overlay.
+2. Stop and restart a session; check that camera access ends and counters reset.
+3. Deny camera permission and verify the app explains how to retry.
