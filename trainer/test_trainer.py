@@ -18,3 +18,14 @@ class TestTrainer(unittest.TestCase):
         rows=[dict(source='demo',shot=k,x=[n]*20) for k,n in [('Clear',1),('Drop',-1)] for i in range(3)]
         self.assertIsNone(fit(rows[:-1],'v'))
         self.assertEqual(fit(rows,'v')['examples'],6)
+
+    def test_team(self):
+        from team import merge
+        with tempfile.TemporaryDirectory() as root:
+            store=Store(Path(root),'missing')
+            item=dict(video='abcdefghijk',ms=3100,shot='Serve',player='Near',hand='Unknown',view='Rear')
+            self.assertTrue(merge(store,[item,item]))
+            self.assertFalse(merge(store,[item]))
+            self.assertEqual(store.api('undo',{})['saved'],1)
+            self.assertEqual(store.rows()[0]['t'],3.1)
+            self.assertIsNone(store.rows()[0]['x'])

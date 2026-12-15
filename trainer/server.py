@@ -55,25 +55,29 @@ class Store:
         return list(self.paths)
     def extract(self,r):
         path=self.paths.get(r['source'])
-        if path is None or r['shot']=='Skip':return None
+        if path is None or r['hand']=='Unknown' or r['shot']=='Skip':return None
         try:return sample_file(path,r['t'],r['player'],r['hand'],self.task)
         except Exception as ex:
             print('Pose extraction failed:',type(ex).__name__,flush=True)
             return None
-    def save(self,r):
+    def save(self,r,team=False):
         if r['source'] not in self.paths and not self.db.execute('SELECT 1 FROM queue WHERE video=?',(r['source'],)).fetchone():
             raise ValueError('Unknown source')
         if (r['shot'] not in SHOTS+['Skip'] or r['player'] not in ['Near','Far','Left','Right']
-            or r['hand'] not in ['Left','Right'] or r['view'] not in VIEWS or not 0<=r['t']<86400):
+            or r['hand'] not in ['Left','Right','Unknown'] or r['view'] not in VIEWS or not 0<=r['t']<86400):
             raise ValueError('Invalid annotation')
         row={k:r[k] for k in ['source','t','shot','player','hand','view']}
         row['id']=json.dumps([r['source'],r['player'],round(r['t']*10)])
         row['x']=self.extract(row)
+        if team:
+            row['team']=True
+            with self.db:self.db.execute('INSERT OR IGNORE INTO answers VALUES(?,?)',(row['id'],json.dumps(row)))
+            return
         with self.db:self.db.execute('INSERT OR REPLACE INTO answers VALUES(?,?)',(row['id'],json.dumps(row)))
         return self.train()
     def train(self):
         rows=self.rows()
-        version=hashlib.sha256(json.dumps(rows,sort_keys=True).encode()).hexdigest()[:12]
+        version=hashlib.sha256(json.dumps([r for r in rows if r.get('x') is not None],sort_keys=True).encode()).hexdigest()[:12]
         m=fit(rows,version)
         dest=self.root/'model.json'
         if m:
@@ -88,11 +92,11 @@ class Store:
         dest=self.root/'model.json'
         m=json.loads(dest.read_text()) if dest.exists() else {}
         return dict(saved=len(valid),usable=sum(r['x'] is not None for r in valid),
-                    version=m.get('version'),trained=m.get('examples',0),undo=bool(rows))
+                    version=m.get('version'),trained=m.get('examples',0),undo=any(not r.get("team") for r in rows))
     def api(self,action,r):
         if action=='answer':return self.save(r)
         if action=='undo':
-            with self.db:self.db.execute('DELETE FROM answers WHERE rowid=(SELECT MAX(rowid) FROM answers)')
+            with self.db:self.db.execute('DELETE FROM answers WHERE rowid=(SELECT MAX(rowid) FROM answers WHERE json_extract(answer,"$.team") IS NULL)')
             return self.train()
         if action=='refresh':
             self.scan()
@@ -169,5 +173,9 @@ if __name__=='__main__':
     origin='http://127.0.0.1:'+str(args.port)
     store=Store(ROOT/'private',args.task)
     store.api('refresh',{})
+    if (store.root/'team.key').exists():
+        from threading import Thread
+        from team import watch
+        Thread(target=watch,args=(store,lock),daemon=True).start()
     print('Open',origin,flush=True)
     ThreadingHTTPServer(('127.0.0.1',args.port),Handler).serve_forever()
