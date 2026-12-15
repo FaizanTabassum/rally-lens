@@ -151,3 +151,61 @@ def extended_vote(poses, frame, fps):
     if counts.max() < 4 or 'serve' in label:
         return 'Unknown'
     return label.capitalize()
+
+
+def overhead_evidence(poses, positions, frame, fps):
+    """Refine the swing center and check for a coherent post-swing flight."""
+    candidates = []
+    step = max(1, round(.04*fps))
+    for i in range(max(step,frame-round(.15*fps)),
+                   min(len(poses)-step,frame+round(.5*fps)+1)):
+        q = poses[i]
+        if q is None:
+            continue
+        for s in (11,12):
+            arm = [poses[j] for j in (i-step,i,i+step)]
+            if any(a is None or min(a[[s,s+4],2]) < .4 for a in arm):
+                continue
+            scale = np.linalg.norm(q[s,:2]-q[s+12,:2])
+            if scale < 10 or min(q[[s+2,s+12],2]) < .4:
+                continue
+            height = (q[s,1]-q[s+4,1])/scale
+            if height < .35 or q[s+2,1] > q[s,1]+.15*scale:
+                continue
+            offsets = np.array([a[s+4,:2]-a[s,:2] for a in arm])
+            accel = np.linalg.norm(np.diff(offsets,n=2,axis=0))/scale*(fps/step)**2
+            candidates.append((-q[s+4,1],i,height,accel))
+    if not candidates:
+        return None
+    _,center,height,accel = max(candidates)
+    size = max(4,round(.16*fps))
+    for j in range(center,center+round(.2*fps)+1):
+        if not all(k in positions for k in range(j,j+size)):
+            continue
+        path = np.asarray([positions[k] for k in range(j,j+size)],dtype=float)
+        delta = np.diff(path,axis=0)
+        length = np.linalg.norm(delta,axis=1)
+        if length.max()>3*np.median(length)+2 or np.linalg.norm(path[-1]-path[0]) < .8*length.sum():
+            continue
+        dy = path[-1,1]-path[0,1]
+        if abs(dy) > 4:
+            return center,height,accel,('down' if dy>0 else 'up')
+    return center,height,accel,'unknown'
+
+
+def overhead_prediction(poses, positions, frame, fps):
+    evidence = overhead_evidence(poses,positions,frame,fps)
+    if evidence is None:
+        return 'Overhead', None
+    center,height,accel,direction = evidence
+    vectors = pose_windows(poses,center,fps)
+    if len(vectors)<2 or direction=='unknown':
+        return 'Overhead', evidence
+    votes = classify(np.stack(vectors),Path(__file__).parent/'artifacts/overhead.npz')
+    # Flight is a consistency check, not a calibrated measurement of speed.
+    labels,counts = np.unique(votes,return_counts=True)
+    choice = str(labels[counts.argmax()])
+    if counts.max()<2 or (choice=='clear') != (direction=='up'):
+        return 'Overhead', evidence
+    prefix = 'Possible ' if len(labels)>1 else ''
+    return prefix+choice.capitalize(), evidence

@@ -88,3 +88,20 @@ Serve conflicts and low-contact vetoes cannot be overridden by this vote.
 Overhead is a broad motion estimate based on wrist and elbow elevation.
 It does not establish a smash, clear or drop. A question mark in the replay
 indicates an estimate. No new weights are trained by the replay.
+
+### Overhead specialist
+
+Run python3 train_overhead.py after fetching data. The specialist uses the
+original match splits restricted to labelled clears, drops and smashes.
+It selected MLP epoch 9 on validation data and scored 69.4% accuracy and
+0.690 macro F1 across 983 test clips. This evaluation assumes a known
+overhead family and a segmented clip. Replay accuracy is unmeasured.
+
+For unresolved overhead motions, replay centers pose inference on the highest
+visible raised wrist near the swing. It requires two matching votes and a
+consistent projected flight direction. Split decisions carry a Possible prefix.
+Image-plane direction depends on camera angle. The CSV reports wrist height
+above shoulder and relative wrist acceleration in projected torso lengths
+and torso lengths per second squared. These are diagnostic proxies only.
+Acceleration is sensitive to landmark noise and does not determine shot type.
+BH means possible backhand. The original event timestamp stays unchanged.

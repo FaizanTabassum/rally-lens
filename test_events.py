@@ -134,3 +134,25 @@ class StrokeEstimates(unittest.TestCase):
                                  ['push']*3+['lift']*2+['drive']*2]
             for result in ['Lift','Unknown','Unknown']:
                 self.assertEqual(predict.extended_vote([],30,30),result)
+
+
+class OverheadTests(unittest.TestCase):
+    def test_flight_conflict_and_split_vote(self):
+        from unittest.mock import patch
+        import predict
+        with patch.object(predict,'overhead_evidence',return_value=(10,.8,50,'down')), \
+             patch.object(predict,'pose_windows',return_value=[np.zeros(2)]*3), \
+             patch.object(predict,'classify') as model:
+            model.side_effect = [['clear']*3,['smash','drop','smash'],['drop']*3]
+            for label in ['Overhead','Possible Smash','Drop']:
+                self.assertEqual(predict.overhead_prediction([],{},10,30)[0],label)
+
+    def test_wrist_extension_and_missing_flight(self):
+        import predict
+        poses = [np.ones((33,3)) for _ in range(40)]
+        for i,q in enumerate(poses):
+            q[11,1],q[13,1],q[15,1],q[23,1] = 60,55,25+abs(20-i),110
+        evidence = predict.overhead_evidence(poses,{},12,30)
+        self.assertEqual(evidence[0],20)
+        self.assertEqual(evidence[3],'unknown')
+        self.assertEqual(predict.overhead_prediction(poses,{},12,30)[0],'Overhead')

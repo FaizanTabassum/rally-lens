@@ -64,7 +64,7 @@ def read_data(root):
 def train(data, target, out):
     splits=[]
     for x,stroke,hand,groups in data.values():
-        y=stroke if target=='stroke' else hand
+        y=hand if target=='backhand' else stroke
         use=y!=''
         splits.append((x[use],y[use],groups[use]))
     (x,y,_),(vx,vy,_),(tx,ty,group)=splits
