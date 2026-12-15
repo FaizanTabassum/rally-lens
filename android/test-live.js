@@ -36,3 +36,43 @@ for(const left of [false,true]){
  assert.equal(step(2.5,0,.1),undefined)
 }
 console.log('Lock and repeated swing tests passed')
+const {Match,summarize}=require('./assets/report')
+const game=new Match(20)
+game.frame(20,true,'Smash attempts')
+game.frame(20.2,false,'Other swings')
+game.frame(30,true,'Backhands')
+game.frame(30.2,true,'Other swings')
+game.frame(40,true,'Backhands')
+const result=JSON.parse(JSON.stringify(game.finish(40)))
+assert.deepEqual(summarize(result).bins,[[1,0,0],[0,2,1]])
+assert.equal(summarize(result).peak,3)
+assert.deepEqual(Object.values(game.counts),[1,2,1])
+assert(result.tracked<1)
+assert.equal(summarize(new Match(0).finish(0)).peak,0)
+assert.equal(summarize(game.finish(7220)).bins.length,18)
+console.log('Match timing, lost lock, interval boundaries, history data and empty report passed')
+// Load the WebView scripts together, then reopen with only persisted data.
+const fs=require('node:fs'),vm=require('node:vm'),storage=new Map()
+function boot(){
+  const nodes={}
+  const node=id=>nodes[id]??={style:{},getContext:()=>({clearRect(){}}),pause(){},load(){},
+    removeAttribute(){},replaceChildren(...children){this.children=children}}
+  const env=vm.createContext({window:{},document:{getElementById:node,querySelector:s=>node(s.replace(/^#/,''))},
+    Option:class{},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
+    performance:{now:()=>20000},cancelAnimationFrame(){}})
+  const html=fs.readFileSync(__dirname+'/assets/camera.html','utf8')
+  for(const [,src] of html.matchAll(/<script src="([^"]+)"/g)){
+    vm.runInContext(fs.readFileSync(__dirname+'/assets/'+src,'utf8'),env)
+  }
+  return {nodes,env}
+}
+const first=boot()
+vm.runInContext("match=new Match(0);match.frame(1,true,'Backhands');stopPractice()",first.env)
+assert.match(first.nodes.metrics.innerHTML,/Swings<\/small><strong>1</)
+const next=boot()
+next.nodes.historyBtn.onclick()
+assert.equal(next.nodes.bars.innerHTML,first.nodes.bars.innerHTML)
+assert.equal(next.nodes.metrics.innerHTML,first.nodes.metrics.innerHTML)
+for(let i=0;i<11;i++)next.env.window.saveMatch(new Match(0).finish(40))
+assert.equal(next.nodes.picker.children.length,10)
+console.log('WebView script integration, report reload and history cap passed')

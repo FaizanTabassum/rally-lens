@@ -1,4 +1,4 @@
-# Rally Lens for Android 0.5
+# Rally Lens for Android 0.6
 
 This source build uses dev.rallylens. The app opens directly into a
 landscape-only live camera practice screen. It does not import or upload
@@ -39,3 +39,13 @@ as production releases.
 1. Launch in landscape, grant camera access and verify the pose overlay.
 2. Stop and restart a session; check that camera access ends and counters reset.
 3. Deny camera permission and verify the app explains how to retry.
+
+## Match reports
+
+Start the camera, tap the player, then choose End match & see stats. The
+clock starts at first selection and includes periods without tracking.
+Keep the same player throughout, including after a lost lock. Backgrounding
+the activity also ends capture. The last ten finished reports are kept in
+WebView local storage. Clearing app data removes them. The chart groups
+candidate swings by elapsed time, including a possibly shorter final bin.
+Target visibility estimates tracked time from consecutive pose frames.

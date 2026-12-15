@@ -2,7 +2,8 @@ const $=s=>document.querySelector(s);
 const video=$('video'),canvas=$('canvas'),ctx=canvas.getContext('2d');
 const message=text=>$('#status').textContent=text;
 const lock=new PlayerLock();
-let number=0,until=-1;
+let match=null,until=-1;
+const now=()=>performance.now()/1000;
 function resetMotion(){
   detector.reset();personal.samples=[];lastEvent='';until=-1;
   $('#personal').textContent=modelInfo;
@@ -13,7 +14,10 @@ canvas.onclick=e=>{
   const h=Math.min(r.height,r.width/aspect);
   const x=(e.clientX-r.left-r.width/2)/h+aspect/2;
   const y=(e.clientY-r.top-r.height/2)/h+.5;
-  if(x>=0&&x<=aspect&&y>=0&&y<=1&&lock.select(x,y))resetMotion();
+  if(x>=0&&x<=aspect&&y>=0&&y<=1&&lock.select(x,y)){
+    if(!match)match=new Match(now());
+    resetMotion();
+  }
 };
 const detector=new SwingDetector();
 const personal=new PersonalTrainer(window.rallyModel);
@@ -21,7 +25,7 @@ const modelInfo=window.rallyModel?'Experimental · '+window.rallyModel.version+'
 $('#personal').textContent=modelInfo;
 const edges=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,31],[28,32]];
 const colors=['#b8fe73','#87dceb'];
-let runner,loading,run=0,stream,url,loop,counts,lastEvent;
+let runner,loading,run=0,stream,url,loop,lastEvent;
 const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const model='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 
@@ -58,18 +62,22 @@ function draw(pose){
   }
 }
 function stopPractice(){
+  const completed=match?.finish(now());match=null;
   run++;cancelAnimationFrame(loop);video.onended=null;
   if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
   video.pause();video.srcObject=null;video.removeAttribute('src');video.load();
   if(url)URL.revokeObjectURL(url);url=null;
   lock.clear();resetMotion();draw(null);$('#camera').style.display='block';$('#stop').style.display='none';message('Practice stopped.');
+  $('#historyBtn').hidden=!hasReports;
+  if(completed){hasReports=true;window.saveMatch(completed)}
 }
+let hasReports=!$('#historyBtn').hidden;
 window.stopPractice=stopPractice;
-function refresh(){ $('#stats').innerHTML=Object.entries(counts).map(([k,v])=>'<span>'+k+'</span><b>'+v+'</b>').join('') }
+function refresh(){ $('#stats').innerHTML=Object.entries({'Total swings':match?.events.length||0,...(match?.counts||Object.fromEntries(strokes.map(k=>[k,0])))}).map(([k,v])=>'<span>'+k+'</span><b>'+v+'</b>').join('') }
 async function start(){
   stopPractice();const id=run;
-  counts={'Smash attempts':0,'Backhands':0,'Other swings':0};refresh();
-  number=0;$('#camera').style.display='none';$('#stop').style.display='block';
+  refresh();$('#historyBtn').hidden=true;
+  $('#camera').style.display='none';$('#stop').style.display='block';
   let stage='model';
   try{
     message('Loading pose model. Internet access is required for model assets.');
@@ -94,18 +102,20 @@ async function start(){
           const poses=engine.detectForVideo(video,performance.now()).landmarks;
           const p=lock.update(poses,previous,canvas.width/canvas.height);draw(p);
           if(!p){
+            match?.frame(now(),false);
             resetMotion();
             message(lock.target?'Target obscured · Counting paused':lock.lost?'Lock lost · Tap your player again':lock.people.length?'Tap your player’s chest to lock':'Looking for players…');
           }else{
           personal.observe(previous,p,$('#hand').value==='right'?'Right':'Left',canvas.width,canvas.height)
           const kind=detector.update(previous,p,$('#hand').value,canvas.width/canvas.height);
+          match.frame(now(),true,kind);
           if(kind){
             const guess=personal.predict(previous)
             $('#personal').textContent=modelInfo+' · '+(guess?guess+'?':'Uncertain')
-            number++;until=previous+.85;counts[kind]++;lastEvent=kind==='Smash attempts'?'Possible smash':kind==='Backhands'?'Possible backhand':'Swing';refresh()}
+            until=previous+.85;lastEvent=kind==='Smash attempts'?'Possible smash':kind==='Backhands'?'Possible backhand':'Swing';refresh()}
           if(previous>=until&&lastEvent){lastEvent='';$('#personal').textContent=modelInfo}
-          message('Locked · '+(lastEvent?'#'+number+' '+lastEvent:
-            p[$('#hand').value==='right'?16:15].visibility<.38?'Wrist hidden':'Ready · '+number+' swings'));
+          message('Locked · '+(lastEvent?'#'+match.events.length+' '+lastEvent:
+            p[$('#hand').value==='right'?16:15].visibility<.38?'Wrist hidden':'Ready · '+match.events.length+' swings'));
           }
         }catch(err){stopPractice();message('Pose tracking stopped: '+err.message);return}
       }
