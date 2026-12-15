@@ -1,15 +1,31 @@
 <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Rally Lens · Training room</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;padding:22px;max-width:1180px;background:#091720;color:#f3f7f8;font:16px/1.4 system-ui}header,.bar,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}header{color:#cefa70;font-weight:800;letter-spacing:2px}h1{font-size:27px;margin:12px 0}p,small{color:#b5c9d6}main{display:grid;grid-template-columns:1.6fr 1fr;gap:20px}section{min-width:0}aside{background:#132d38;padding:18px;border-radius:16px}video,iframe,#player{width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:12px}button,select,a{background:#224353;color:#fff;font:inherit;padding:10px 12px;border:0;border-radius:9px;text-decoration:none;cursor:pointer}button:hover,a:hover,.active{background:#cefa70;color:#071921}button:disabled{opacity:.46}#choices{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:15px 0}#choices button{padding:12px 4px}label{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}footer{margin-top:16px;border-top:1px solid #43606a;padding-top:16px}#stats{color:#cefa70}#msg{min-height:42px}#stamp{font-variant-numeric:tabular-nums} @media(max-width:800px){main{display:block}aside{margin-top:16px}}[hidden]{display:none!important}
+#target{padding:12px 0}#target strong{display:block;color:#cefa70;font-size:19px}
+#court{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;border:2px solid #83afa8;background:#133d40;border-radius:8px;margin:8px 0}
+#court button{border:1px solid #72a5a2;padding:9px 4px}
+#court button[aria-pressed=true]{background:#cefa70;color:#071921;font-weight:750}
+#court button[aria-pressed=true]::before{content:'✓ '}
+#court [data-side=Near],#court [data-side=Far]{grid-column:span 2}
+#choices button:disabled{cursor:default;background:#224353;color:#fff}
 </style>
 <header>RALLY LENS <div><button id=local>Local training</button> <button id=online>YouTube</button></div></header>
-<h1>What did the player do?</h1>
+<h1 id=question>What did the player do?</h1>
+<div id=target hidden><strong id=who role=status></strong>
+<small>YouTube review is manual. Choose the hitter at contact. No live tracking or identity lock.</small></div>
 <main><section>
 <div id=screen><video controls muted playsinline id=v></video><div id=yt hidden><div id=player></div></div></div>
 <div class=bar><button id=back>−0.1 s</button><button id=play>Play / Pause</button><button id=forward>+0.1 s</button><button id=replay>Replay</button><button id=next>Next video →</button></div>
 <p id=stamp></p><p id=msg role=status></p><small>Pause at one contact, or adjust the timestamp with the arrows. Use Skip for cuts, replays or unclear shots. The next segment plays after each answer.</small>
 </section><aside>
-<label>Player<select id=person><option>Near</option><option>Far</option><option>Left</option><option>Right</option></select></label>
+<div id=pick hidden>
+<b>Who hit the shuttle?</b>
+<div id=court aria-label="Player position on screen">
+<button data-side=Far>Far · top of screen</button>
+<button data-side=Left>← Left</button><button data-side=Right>Right →</button>
+<button data-side=Near>Near · bottom of screen</button></div>
+<small>Use left or right for a side view. Skip if the hitter is unclear.</small></div>
+<label id=personRow>Player<select id=person><option value="" hidden>Choose player</option><option>Near</option><option>Far</option><option>Left</option><option>Right</option></select></label>
 <label>Racket hand<select id=hand><option>Right</option><option>Left</option></select></label>
 <label>View<select id=view><option>Rear</option><option>Front</option><option>Side</option><option>Diagonal</option><option>Unknown</option></select></label>
 <div id=choices></div>
@@ -19,6 +35,22 @@
 <script>
 const $=id=>document.getElementById(id),v=$('v'),msg=s=>$('msg').textContent=s
 let queue,mode='local',idx=0,start=0,mark=0,player,ready=false,busy=false,running=false,epoch=0,loaded='',pending=false
+const positions={Near:'Near player · bottom of screen',Far:'Far player · top of screen',Left:'Player on the left',Right:'Player on the right'}
+function target(side){
+ const online=mode==='online'
+ $('pick').hidden=$('target').hidden=!online
+ $('personRow').hidden=online
+ $('person').value=side
+ $('who').textContent=positions[side]||'Choose the player who hit the shuttle'
+ $('question').textContent=online?(side?'What did the '+side.toLowerCase()+' player do?':'Who played this shot?'):'What did the player do?'
+ for(const b of document.querySelectorAll('[data-side]'))b.setAttribute('aria-pressed',String(b.dataset.side===side))
+ for(const b of $('choices').children)b.disabled=online&&!side
+}
+for(const b of document.querySelectorAll('[data-side]'))b.onclick=()=>{
+ if(busy||!items()[idx])return
+ if(running)freeze()
+ target(b.dataset.side)
+}
 const items=()=>mode==='local'?queue.files:queue.ids
 const time=()=>mode==='local'?v.currentTime:player?.getCurrentTime?.()||0
 const duration=()=>mode==='local'?v.duration:player?.getDuration?.()||0
@@ -45,11 +77,12 @@ function onlineLoad(){
 }
 window.onYouTubeIframeAPIReady=()=>{player=new YT.Player('player',{playerVars:{playsinline:1,rel:0},events:{
  onReady:()=>{ready=true;onlineLoad()},
- onStateChange:e=>{if(mode==='online'&&e.data===0)advance();if(mode==='online'&&e.data===1&&!running){start=time();pending=false;running=true}},
+ onStateChange:e=>{if(mode==='online'&&e.data===0)advance();if(mode==='online'&&e.data===2&&running){mark=time();pending=true;running=false}if(mode==='online'&&e.data===1&&!running){start=time();pending=false;running=true;target('')}},
  onError:()=>{if(mode==='online'){msg('Unavailable video. Moving on.');setTimeout(()=>{if(mode==='online')advance()},1200)}}
 }})}
 function load(){
  pause();epoch++;pending=false
+ target(mode==='online'?'':'Near')
  $('yt').hidden=mode==='local';v.hidden=mode!=='local'
  for(const id of ['local','online'])$(id).classList.toggle('active',id===mode)
  if(!items()[idx]){msg('Queue complete. Add videos and rescan, or use Find more singles.');return}
@@ -85,10 +118,12 @@ function freeze(){
 function adjust(d){if(!pending)freeze();mark=Math.max(0,mark+d);seek(mark)}
 async function answer(shot){
  if(busy||!items()[idx]||!duration())return
+ if(shot!=='Skip'&&!$('person').value)return
  if(!pending)freeze()
  busy=true;msg('Saving answer…')
  try{
   if(shot!=='Skip')stats(await api('answer',{source:items()[idx],t:mark,shot,view:$('view').value,player:$('person').value,hand:$('hand').value}))
+  if(mode==='online')target('')
   start=Math.max(start+.5,mark+.15)
   busy=false
   if(start+.3>=duration())return advance()
@@ -106,7 +141,7 @@ v.onplay=()=>{if(mode==='local'&&!running){start=time();running=true;pending=fal
 v.onended=()=>{if(mode==='local')advance()}
 v.onerror=()=>msg('Clip could not play. Try Next video.')
 $('back').onclick=()=>adjust(-.1);$('forward').onclick=()=>adjust(.1)
-$('play').onclick=()=>{if(running)freeze();else{start=time();pending=false;play()}}
+$('play').onclick=()=>{if(running)freeze();else{if(mode==='online')target('');start=time();pending=false;play()}}
 $('replay').onclick=()=>{start=Math.max(0,mark-1.2);segment()}
 $('next').onclick=advance;$('skip').onclick=()=>answer('Skip')
 $('online').onclick=()=>select('online');$('local').onclick=()=>select('local')
@@ -121,6 +156,6 @@ for(const action of ['more','refresh','undo'])$(action).onclick=async()=>{
 api('queue').then(q=>{
  queue=q;stats(q.stats)
  for(const shot of q.shots){const b=document.createElement('button');b.textContent=shot;b.onclick=()=>answer(shot);$('choices').append(b)}
- select(q.files.length?'local':'online')
+ select(location.hash==='#youtube'||!q.files.length?'online':'local')
 }).catch(e=>msg(e.message))
 </script></html>
