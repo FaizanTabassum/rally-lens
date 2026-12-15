@@ -81,3 +81,10 @@ stroke type. Low-contact flight conflicts and serve votes can yield Unknown.
 The backhand flag requires agreement across all usable windows. The training
 data's unmarked class does not establish a forehand. These estimates need
 independent stroke labels before they can be scored on continuous footage.
+
+When the three initial votes split, a second pass samples seven distinct
+centers and requires four matching votes across at least five valid windows.
+Serve conflicts and low-contact vetoes cannot be overridden by this vote.
+Overhead is a broad motion estimate based on wrist and elbow elevation.
+It does not establish a smash, clear or drop. A question mark in the replay
+indicates an estimate. No new weights are trained by the replay.

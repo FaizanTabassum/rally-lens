@@ -115,3 +115,22 @@ class StrokeEstimates(unittest.TestCase):
             self.assertEqual(predict.describe_hit([None]*60,{},30,30),('Unknown','Backhand'))
             model.side_effect = [['smash']*3,['unmarked']*3]
             self.assertEqual(predict.describe_hit([None]*60,{},30,30),('Smash','Unknown'))
+
+    def test_elevated_arm_needs_multiple_visible_frames(self):
+        from predict import overhead_motion
+        q = np.ones((33,3))
+        q[11,1],q[23,1],q[13,1],q[15,1] = 60,100,50,30
+        self.assertFalse(overhead_motion([None,q,None],1,30))
+        self.assertTrue(overhead_motion([q]*15,7,30))
+        q[15,2]=.1
+        self.assertFalse(overhead_motion([q]*15,7,30))
+
+    def test_extended_vote_requires_four_and_rejects_serve(self):
+        from unittest.mock import patch
+        import predict
+        with patch.object(predict,'pose_windows',return_value=[np.ones(2)]*3), \
+             patch.object(predict,'classify') as model:
+            model.side_effect = [['lift']*4+['drive']*3,['short serve']*7,
+                                 ['push']*3+['lift']*2+['drive']*2]
+            for result in ['Lift','Unknown','Unknown']:
+                self.assertEqual(predict.extended_vote([],30,30),result)

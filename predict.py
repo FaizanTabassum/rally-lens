@@ -69,7 +69,7 @@ def stroke_at(poses, positions, frame, fps):
     labels, counts = np.unique(votes, return_counts=True)
     winner = str(labels[counts.argmax()])
     if counts.max() < 2:
-        return 'Uncertain', ', '.join(votes)
+        return 'Uncertain', 'split votes: ' + ', '.join(votes)
     # Use image-plane displacement only as a consistency check for low returns.
     pose = poses[frame]
     if pose is None or frame not in positions:
@@ -93,7 +93,7 @@ def stroke_at(poses, positions, frame, fps):
 
 def describe_hit(poses, positions, frame, fps):
     """Estimate type and backhand flag independently after event selection."""
-    stroke, _ = stroke_at(poses, positions, frame, fps)
+    stroke, detail = stroke_at(poses, positions, frame, fps)
     stroke = stroke.rstrip('?').capitalize()
     if 'serve' in stroke.lower() or stroke == 'Uncertain':
         stroke = 'Unknown'
@@ -103,4 +103,51 @@ def describe_hit(poses, positions, frame, fps):
         votes = classify(np.stack(vectors), Path(__file__).parent/'artifacts/backhand.npz')
         if all(v == 'backhand' for v in votes):
             hand = 'Backhand'
+    if stroke == 'Unknown' and len(vectors)>=2:
+        raised = overhead_motion(poses,frame,fps)
+        # Retry split votes only. Preserve geometry vetoes and serve conflicts.
+        if detail.startswith('split votes:'):
+            candidate = extended_vote(poses,frame,fps)
+            if candidate in ('Smash','Clear','Drop'):
+                if raised and frame in positions and poses[frame] is not None and (
+                        positions[frame][1] < poses[frame][11:13,1].mean()):
+                    stroke = candidate
+            elif not raised:
+                stroke = candidate
+        if stroke == 'Unknown' and raised:
+            stroke = 'Overhead'
     return stroke, hand
+
+
+def overhead_motion(poses, frame, fps):
+    """Require sustained, visible elbow and wrist elevation on the same arm."""
+    radius = round(.24*fps)
+    window = poses[max(0,frame-radius):frame+radius+1]
+    for shoulder in (11,12):
+        raised = 0
+        for q in window:
+            elbow,wrist,hip = shoulder+2,shoulder+4,shoulder+12
+            if q is None or min(q[[shoulder,elbow,wrist,hip],2]) < .4:
+                continue
+            scale = np.linalg.norm(q[shoulder,:2]-q[hip,:2])
+            y = q[shoulder,1]
+            if scale > 10 and y-q[wrist,1] > .35*scale and y-q[elbow,1] > -.15*scale:
+                raised += 1
+        if raised >= max(2,round(.08*fps)):
+            return True
+    return False
+
+
+def extended_vote(poses, frame, fps):
+    """Use distinct time offsets, never count overlapping model votes twice."""
+    step = max(1,round(.08*fps))
+    windows = [pose_windows(poses,frame+k*step,fps) for k in range(-3,4)]
+    vectors = [w[1] for w in windows if len(w)==3]
+    if len(vectors)<5:
+        return 'Unknown'
+    votes = classify(np.stack(vectors), Path(__file__).parent/'artifacts/stroke.npz')
+    labels,counts = np.unique(votes,return_counts=True)
+    label = str(labels[counts.argmax()])
+    if counts.max() < 4 or 'serve' in label:
+        return 'Unknown'
+    return label.capitalize()
