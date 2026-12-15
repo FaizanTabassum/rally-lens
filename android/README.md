@@ -6,8 +6,9 @@ video files. This build does not ship match footage or keys.
 
 ## Build from the repository root
 
-Set ANDROID_HOME to an SDK containing platform 36 and build-tools 36.0.0.
-Set JAVA_HOME to JDK 17. Install zip and use Bash on macOS or Linux.
+This Mac already has Unity's Android SDK and JDK installed. See [Local machine handoff](../LOCAL_SETUP.md)
+for their paths. Set `ANDROID_HOME` and `JAVA_HOME` to those existing locations;
+do not install a second SDK/JDK. Install zip if missing and use Bash on macOS or Linux.
 
     node mobile/test.js
     ./android/build-apk.sh
@@ -25,8 +26,8 @@ as production releases.
 - Edit the one-player camera tracker in android/assets/. It loads MediaPipe
   over HTTPS and uses wrist-motion heuristics. The laptop v9 model only
   supplies predictions through imported event CSVs.
-- The Java host handles camera permission, file selection and asset access.
-  Coordinate changes here if adding native speech or Wear OS services.
+- The Java host handles camera permission and asset access. Coordinate changes
+  here if adding native speech or Wear OS services.
 - Use separate feature branches for concurrent changes. Run the JS tests
   and rebuild after merging. Keep private videos and signing files out of Git.
 

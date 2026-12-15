@@ -158,3 +158,10 @@ See [Android setup and contributor handoff](android/README.md) for the installab
 ## Personal training loop
 
 See [Training room](trainer/README.md) for video review, local refitting and optional Android updates.
+
+## Continuing on this Mac
+
+Before installing tools or models, read [Local machine handoff](LOCAL_SETUP.md).
+It records the existing Android SDK/JDK, Ollama models, Python environment,
+private data locations, and current video-source status so another session can
+reuse the setup without downloading everything again.
