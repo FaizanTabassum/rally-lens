@@ -1,4 +1,4 @@
-# Rally Lens for Android 0.4
+# Rally Lens for Android 0.5
 
 This source build uses dev.rallylens. The app opens directly into a
 landscape-only live camera practice screen. It does not import or upload
@@ -10,6 +10,7 @@ This Mac already has Unity's Android SDK and JDK installed. See [Local machine h
 for their paths. Set `ANDROID_HOME` and `JAVA_HOME` to those existing locations;
 do not install a second SDK/JDK. Install zip if missing and use Bash on macOS or Linux.
 
+    node android/test-live.js
     node mobile/test.js
     ./android/build-apk.sh
 
@@ -23,9 +24,11 @@ as production releases.
 - Edit the live camera tracker in android/assets/. It loads MediaPipe over
   HTTPS and uses wrist-motion heuristics. The laptop v9 model only supplies
   predictions through imported event CSVs.
-- Edit the one-player camera tracker in android/assets/. It loads MediaPipe
-  over HTTPS and uses wrist-motion heuristics. The laptop v9 model only
-  supplies predictions through imported event CSVs.
+- Tap a numbered torso after starting. The check mark and skeleton show the
+  selected player. Numbers are frame-local selection aids. Up to four poses
+  are considered. Re-tap after lost lock or close crossings. Counters cover
+  the session, including any manual changes of target. These are motion
+  estimates, not confirmed contacts or full stroke classifications.
 - The Java host handles camera permission and asset access. Coordinate changes
   here if adding native speech or Wear OS services.
 - Use separate feature branches for concurrent changes. Run the JS tests
