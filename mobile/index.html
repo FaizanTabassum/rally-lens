@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rally Lens · Practice</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#081720;color:#f0f7f9;font:16px/1.45 system-ui,sans-serif}main{max-width:760px;margin:auto;padding:18px 16px 70px}
+header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{font-weight:800;letter-spacing:2px;padding:8px 0 20px;color:#d0fb70}small,.muted{color:#a2bac4;font-weight:400;letter-spacing:0}
+nav{background:#152c37;padding:4px;border-radius:14px;position:sticky;top:0;z-index:2}
+button,select,.pick{background:#20424f;color:inherit;border:0;font:600 15px system-ui;padding:12px;border-radius:10px;cursor:pointer;min-height:44px}
+button:disabled{opacity:.45}nav button{background:none;flex:1;padding:10px 4px}.on,.primary{background:#cefa70;color:#122921}
+h1{font-size:28px;margin:22px 0 8px;letter-spacing:-.8px}h2{font-size:18px;margin:18px 0 8px}p{margin:8px 0 15px}
+.panel{padding:16px;background:#122b37;border:1px solid #29434d;border-radius:18px;margin:14px 0}
+video{width:100%;display:block;border-radius:14px;background:#010709;max-height:49vh}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:14px 0}
+.grid div{text-align:center;background:#142f3b;padding:9px 0;border-radius:10px;font-size:12px;color:#aec6ce}
+.grid b{display:block;font-size:24px;color:#fff}.wide{width:100%}
+#list{max-height:272px;overflow:auto}#list button{display:flex;justify-content:space-between;width:100%;margin:4px 0}
+#timer{font-size:clamp(58px,17vw,96px);line-height:1.2;font-weight:750;letter-spacing:-4px;font-variant-numeric:tabular-nums}
+.center{text-align:center}.lime{color:#cefa70}label{display:block;margin:10px 0}select{max-width:100%}
+summary{cursor:pointer;padding:10px 0}input{accent-color:#cefa70}progress{width:100%;accent-color:#cefa70}
+[hidden]{display:none!important}#notice{color:#ffd590}
+</style>
+<main><header>RALLY LENS <small>Phone edition</small></header>
+<nav><button class="on" data-view="review">Review</button><button data-view="practice">Practice</button><button data-view="history">Progress</button></nav>
+<div id="notice" role="status"></div>
+<section id="review"><h1 id="title">Session review</h1>
+<p class="muted">Near player · Select a moment to replay it at half speed. Predictions are estimates.</p>
+<video playsinline muted controls id="video"></video>
+<div class="grid" id="stats"></div>
+<div id="details" hidden>
+<div class="row"><button id="prev">← Back</button><strong id="time"></strong><button id="next">Next →</button></div>
+<div class="panel"><strong id="prediction"></strong>
+<div class="row"><select aria-label="Correct event" id="shot"></select><select aria-label="Correct hand" id="side"><option>Unknown</option><option>Forehand</option><option>Backhand</option></select></div>
+<div class="row"><button id="apply" class="primary">Save edit</button><button id="again">Replay</button><button id="export">Export CSV</button></div></div>
+<div class="row"><h2>Moments</h2><select id="filter" aria-label="Filter moments"><option value="">All</option><option value="hit">Hits</option><option value="serve">Serves</option><option value="pickup">Pickups</option><option value="unknown">Unclear hits</option></select></div><div id="list"></div>
+</div>
+<details id="import"><summary>Open another session</summary>
+<p>Choose the original unmarked clip and its matching Rally Lens events CSV. Opening a session replaces current edits. Export them first.</p>
+<label>Video <input type="file" accept="video/*" id="movie"></label>
+<label>Events <input type="file" accept=".csv" id="csv"></label><button id="load">Open session</button></details>
+</section>
+<section id="practice" hidden><h1>Guided practice</h1><p class="muted">Timed drills with optional reminders during rest. The timer does not monitor your swings.</p>
+<fieldset id="settings" style="border:0;padding:0;margin:0">
+<label>Focus <select id="focus" class="wide"><option>Recover to base</option><option>Overhead placement</option><option>Short serve</option></select></label>
+<div class="row"><label>Rounds <select id="rounds"><option>3</option><option>5</option><option>8</option></select></label>
+<label>Play <select id="work"><option value="30">30 s</option><option value="60">60 s</option></select></label>
+<label>Rest <select id="rest"><option value="15">15 s</option><option value="30">30 s</option></select></label></div></fieldset>
+<div class="panel center"><strong id="state" class="lime"></strong><div id="timer"></div><progress id="bar" max="1"></progress><p id="cue"></p>
+<div class="row"><button id="start" class="primary" style="flex:1">Start drill</button><button id="end" disabled>End early</button></div></div>
+<label><input type="checkbox" id="voice"> Speak reminders during breaks</label>
+<p class="muted">Uses your current audio output. Sound may play through the phone speaker. Keep this screen open.</p>
+<button id="test">Test audio</button></section>
+<section id="history" hidden><h1>Practice history</h1><p class="muted">Completed drills on this device. Only timed practice is counted.</p><div id="log"></div><button id="clear">Clear history</button></section>
+</main>
+<script src="core.js"></script><script src="app.js"></script></html>

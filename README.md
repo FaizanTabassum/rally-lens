@@ -130,3 +130,23 @@ from five weights. On the same 983 segmented test shots across held-out
 matches, accuracy was 69.38% for the original model, 66.63% for motion
 alone and 71.52% for the blend (macro F1 0.7113). These results reuse
 the v8 test split. They do not measure continuous-video detection.
+
+## Phone browser practice and review
+
+Open mobile/index.html in a modern browser and select the original clip and
+matching replay .events.csv. Use the original clip time base, not a slowed
+replay. The page reads the simple unquoted CSV emitted by replay.py.
+Select events for short half-speed playback. Export corrections before closing
+or switching clips. Completed timer sessions use local browser storage
+when available. Clearing browser data can remove them.
+
+Practice runs a timer with preset spoken reminders at the start of rest
+intervals. It does not infer rally breaks or listen to the microphone.
+Speech uses the browser's current system output and can play aloud.
+Backgrounding the page pauses the drill. Keep voice disabled if private
+audio routing is required.
+
+Run node mobile/test.js for logic tests. To bundle an offline review page
+with private media, run the following and keep the output outside Git.
+
+    python3 mobile/pack.py clip.mp4 replay.events.csv ../session.html
