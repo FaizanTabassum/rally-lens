@@ -67,3 +67,17 @@ Then run python3 benchmark.py tracks.npz Rally-Lens-Events-Labels.csv.
 The comparison uses one-to-one matching within 0.4 seconds. These windows
 were selected around candidates and used for development, so scores cannot
 estimate match-wide accuracy.
+
+### Stroke estimates in the replay
+
+Install numpy, opencv-python, mediapipe and onnxruntime and make ffmpeg available.
+Supply a MediaPipe pose landmarker task and a compatible 32-channel TrackNetV3 ONNX model.
+
+    python3 replay.py clip.mp4 pose.task replay.mp4 --tracknet tracknet3_fp32.onnx
+
+The overlay and replay.events.csv include tentative stroke types and backhand
+flags for counted hits only. A majority vote over nearby pose windows estimates
+stroke type. Low-contact flight conflicts and serve votes can yield Unknown.
+The backhand flag requires agreement across all usable windows. The training
+data's unmarked class does not establish a forehand. These estimates need
+independent stroke labels before they can be scored on continuous footage.

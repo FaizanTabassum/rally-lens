@@ -99,3 +99,19 @@ class RallyRules(unittest.TestCase):
         for i in (39,40):
             poses[i][15,2]=.3
         self.assertEqual(check({}),[])
+
+
+class StrokeEstimates(unittest.TestCase):
+    def test_missing_pose(self):
+        from predict import describe_hit
+        self.assertEqual(describe_hit([None]*60,{},30,30),('Unknown','Unknown'))
+
+    def test_hand_and_stroke_are_independent(self):
+        from unittest.mock import patch
+        import predict
+        with patch.object(predict,'pose_windows',return_value=[np.zeros(2)]*3), \
+             patch.object(predict,'classify') as model:
+            model.side_effect = [['short serve']*3,['backhand']*3]
+            self.assertEqual(predict.describe_hit([None]*60,{},30,30),('Unknown','Backhand'))
+            model.side_effect = [['smash']*3,['unmarked']*3]
+            self.assertEqual(predict.describe_hit([None]*60,{},30,30),('Smash','Unknown'))

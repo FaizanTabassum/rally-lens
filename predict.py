@@ -35,7 +35,7 @@ if __name__=='__main__':
         print(target,classify(features(a)[None],Path(__file__).parent/'artifacts'/f'{target}.npz')[0])
 
 
-def stroke_at(poses, positions, frame, fps):
+def pose_windows(poses, frame, fps):
     """Vote across three contact windows and flag conflicts with projected flight."""
     order = [0, 2, 5, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]
     half = round(.5 * fps)
@@ -58,6 +58,11 @@ def stroke_at(poses, positions, frame, fps):
             vectors.append(features(sequence))
         except ValueError:
             continue
+    return vectors
+
+
+def stroke_at(poses, positions, frame, fps):
+    vectors = pose_windows(poses, frame, fps)
     if len(vectors) < 2:
         return 'Uncertain', 'insufficient pose'
     votes = classify(np.stack(vectors), Path(__file__).parent / 'artifacts/stroke.npz')
@@ -84,3 +89,18 @@ def stroke_at(poses, positions, frame, fps):
     if winner == "lift" and rise < 1:
         return "Lift?", detail
     return winner.capitalize(), detail
+
+
+def describe_hit(poses, positions, frame, fps):
+    """Estimate type and backhand flag independently after event selection."""
+    stroke, _ = stroke_at(poses, positions, frame, fps)
+    stroke = stroke.rstrip('?').capitalize()
+    if 'serve' in stroke.lower() or stroke == 'Uncertain':
+        stroke = 'Unknown'
+    vectors = pose_windows(poses, frame, fps)
+    hand = 'Unknown'
+    if len(vectors) >= 2:
+        votes = classify(np.stack(vectors), Path(__file__).parent/'artifacts/backhand.npz')
+        if all(v == 'backhand' for v in votes):
+            hand = 'Backhand'
+    return stroke, hand

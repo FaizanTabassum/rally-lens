@@ -10,7 +10,7 @@ from pathlib import Path
 from collections import Counter
 from events import detect, rally_events, consolidate
 import csv
-from predict import stroke_at
+from predict import stroke_at, describe_hit
 from shuttle import draw_trail, track, tracknet
 
 import cv2
@@ -136,14 +136,18 @@ def render_rally(cap, poses, positions, fps, args):
         candidates = rally_events(poses, positions, fps, contacts, stroke_at,
                                   find_candidates(poses, fps))
         events = consolidate(candidates, fps)
+    estimates = {e.frame: describe_hit(poses,positions,e.frame,fps)
+                 for e in events if e.kind == 'hit'}
+    print('Stroke estimates:',Counter(stroke for stroke,hand in estimates.values()))
     with args.output.with_suffix('.events.csv').open('w',newline='') as stream:
         writer = csv.writer(stream)
-        writer.writerow(['match_seconds','clip_seconds','kind','evidence','decision'])
+        writer.writerow(['match_seconds','clip_seconds','kind','evidence','decision','stroke_estimate','hand_estimate'])
         for e in candidates:
             decision = ('merged' if e not in events else
                         'review' if e.kind=='review' else 'counted')
             writer.writerow([round(offset+e.frame/fps,3),round(e.frame/fps,3),
-                             e.kind,e.label,decision])
+                             e.kind,e.label,decision,
+                             *estimates.get(e.frame,('',''))])
     if getattr(args, 'review', None):
         from review import audit
         audit(args.review, args.output.with_suffix('.audit.csv'), events, fps, offset)
@@ -174,6 +178,11 @@ def render_rally(cap, poses, positions, fps, args):
                 if event.frame <= i < event.frame + round(.85*fps):
                     status = {'Hit?':'Possible hit - swing','Flight turn?':'Possible hit - flight'}.get(
                         event.label,event.label)
+                    if event.kind == 'hit':
+                        stroke,hand = estimates[event.frame]
+                        status = 'Hit - unclear' if stroke == 'Unknown' else stroke + '?'
+                        if hand == 'Backhand':
+                            status += '  /  Backhand?'
             summary = (f"NEAR SIDE    Hits {counts['hit']}     Serves {counts['serve']}     "
                        f"Pickups {counts['pickup']}     Review {counts['review']}")
             cv2.rectangle(board, (0,0), (820,46), (24,24,24), -1)
