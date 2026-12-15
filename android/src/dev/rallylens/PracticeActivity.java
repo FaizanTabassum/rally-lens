@@ -44,7 +44,7 @@ public final class PracticeActivity extends Activity {
                 String path = url.getPath();
                 String mime = path.endsWith(".html") ? "text/html" : "text/javascript";
                 try {
-                    if (camera ? ("/camera.html".equals(path) || "/practice.js".equals(path) || "/motion.js".equals(path))
+                    if (camera ? ("/camera.html".equals(path) || "/personal.js".equals(path) || "/learned.js".equals(path) || "/practice.js".equals(path) || "/motion.js".equals(path))
                                : ("/index.html".equals(path) || "/core.js".equals(path) || "/app.js".equals(path)))
                         return new WebResourceResponse(mime, "UTF-8", getAssets().open(path.substring(1)));
                 } catch (IOException ignored) {}

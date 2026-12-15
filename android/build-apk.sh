@@ -13,6 +13,16 @@ temp="$(mktemp -d)"
 trap 'rm -rf "$temp"' EXIT
 mkdir -p "$temp/classes" "$temp/dex"
 cp -R assets "$temp/assets"
+if [[ -n "${RALLY_MODEL:-}" ]]; then
+    python3 - "$RALLY_MODEL" "$temp/assets/learned.js" <<'PYTHON'
+import json,sys
+from pathlib import Path
+data=json.loads(Path(sys.argv[1]).read_text())
+if data.get('schema')!=1 or len(data['mean'])!=20 or len(data['labels'])<2:
+    raise ValueError('Unsupported personal model')
+Path(sys.argv[2]).write_text('window.rallyModel='+json.dumps(data,allow_nan=False)+';')
+PYTHON
+fi
 cp ../mobile/{index.html,core.js,app.js} "$temp/assets/"
 "$tools/aapt2" compile --dir res -o "$temp/resources.zip"
 "$tools/aapt2" link -I "$platform" -A "$temp/assets" --manifest AndroidManifest.xml -o "$temp/resources.apk" "$temp/resources.zip"

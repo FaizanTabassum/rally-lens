@@ -2,6 +2,9 @@ const $=s=>document.querySelector(s);
 const video=$('video'),canvas=$('canvas'),ctx=canvas.getContext('2d');
 const message=text=>$('#status').textContent=text;
 const detector=new SwingDetector();
+const personal=new PersonalTrainer(window.rallyModel);
+const modelInfo=window.rallyModel?'Experimental · '+window.rallyModel.version+' · '+window.rallyModel.examples+' examples':'No personal model';
+$('#personal').textContent=modelInfo;
 const edges=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,31],[28,32]];
 const colors=['#b8fe73','#87dceb'];
 let runner,loading,run=0,stream,url,loop,counts,lastEvent;
@@ -43,7 +46,7 @@ function refresh(){ $('#stats').textContent=Object.entries(counts).map(([k,v])=>
 async function start(file){
   stopPractice();const id=run;
   counts={'Smash attempts':0,'Backhands':0,'Other swings':0};refresh();
-  detector.reset();lastEvent='';$('#stop').style.display='block';
+  personal.samples=[];$('#personal').textContent=modelInfo;detector.reset();lastEvent='';$('#stop').style.display='block';
   let stage='model';
   try{
     message('Loading pose model. Internet access is required for model assets.');
@@ -71,8 +74,12 @@ async function start(file){
         try{
           const poses=engine.detectForVideo(video,performance.now()).landmarks;
           const p=poses[0];draw(p);
+          personal.observe(previous,p,$('#hand').value==='right'?'Right':'Left',canvas.width,canvas.height)
           const kind=detector.update(previous,p,$('#hand').value,canvas.width/canvas.height);
-          if(kind){counts[kind]++;lastEvent=kind==='Smash attempts'?'Possible smash':kind==='Backhands'?'Possible backhand':'Swing';refresh()}
+          if(kind){
+            const guess=personal.predict(previous)
+            $('#personal').textContent=modelInfo+' · '+(guess?guess+'?':'Uncertain')
+            counts[kind]++;lastEvent=kind==='Smash attempts'?'Possible smash':kind==='Backhands'?'Possible backhand':'Swing';refresh()}
           message(p?'Tracking player'+(lastEvent?' · '+lastEvent:''):'Looking for a player · Keep the racket arm in view.');
         }catch(err){stopPractice();message('Pose tracking stopped: '+err.message);return}
       }

@@ -154,3 +154,7 @@ with private media, run the following and keep the output outside Git.
 ## Android app
 
 See [Android setup and contributor handoff](android/README.md) for the installable phone build.
+
+## Personal training loop
+
+See [Training room](trainer/README.md) for video review, local refitting and optional Android updates.
