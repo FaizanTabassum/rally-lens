@@ -1,4 +1,4 @@
-# Rally Lens for Android 0.3
+# Rally Lens for Android 0.4
 
 This source build uses dev.rallylens. The app opens directly into a
 landscape-only live camera practice screen. It does not import or upload
