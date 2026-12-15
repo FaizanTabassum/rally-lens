@@ -1,12 +1,18 @@
 const $=s=>document.querySelector(s);
 const video=$('video'),canvas=$('canvas'),ctx=canvas.getContext('2d');
-const message=text=>$('#status').textContent=text;
+const message=text=>$('#live').hidden?$('#intro').textContent=text:$('#status').textContent=text;
+const hint=$('#intro').textContent;
+try{if(localStorage.getItem('racketHand')==='left')$('#hand').value='left'}catch{}
+function live(on){
+  $('#live').hidden=!on;$('#home').hidden=on;video.hidden=true;
+  $('#elapsed').textContent='0:00';$('#stop').textContent='Cancel';
+}
 const lock=new PlayerLock();
 let match=null,until=-1;
 const now=()=>performance.now()/1000;
 function resetMotion(){
   detector.reset();personal.samples=[];lastEvent='';until=-1;
-  $('#personal').textContent=modelInfo;
+  $('#personal').hidden=true;
 }
 canvas.onclick=e=>{
   if(!stream)return;
@@ -16,13 +22,13 @@ canvas.onclick=e=>{
   const y=(e.clientY-r.top-r.height/2)/h+.5;
   if(x>=0&&x<=aspect&&y>=0&&y<=1&&lock.select(x,y)){
     if(!match)match=new Match(now());
+    $('#stop').textContent='End match';
     resetMotion();
   }
 };
 const detector=new SwingDetector();
 const personal=new PersonalTrainer(window.rallyModel);
-const modelInfo=window.rallyModel?'Experimental · '+window.rallyModel.version+' · '+window.rallyModel.examples+' examples':'No personal model';
-$('#personal').textContent=modelInfo;
+$('#personal').hidden=true;
 const edges=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,31],[28,32]];
 const colors=['#b8fe73','#87dceb'];
 let runner,loading,run=0,stream,url,loop,lastEvent;
@@ -67,7 +73,7 @@ function stopPractice(){
   if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
   video.pause();video.srcObject=null;video.removeAttribute('src');video.load();
   if(url)URL.revokeObjectURL(url);url=null;
-  lock.clear();resetMotion();draw(null);$('#camera').style.display='block';$('#stop').style.display='none';message('Practice stopped.');
+  lock.clear();resetMotion();draw(null);live(false);message(hint);
   $('#historyBtn').hidden=!hasReports;
   if(completed){hasReports=true;window.saveMatch(completed)}
 }
@@ -77,10 +83,10 @@ function refresh(){ $('#stats').innerHTML=Object.entries({'Total swings':match?.
 async function start(){
   stopPractice();const id=run;
   refresh();$('#historyBtn').hidden=true;
-  $('#camera').style.display='none';$('#stop').style.display='block';
+  live(true);
   let stage='model';
   try{
-    message('Loading pose model. Internet access is required for model assets.');
+    message('Preparing camera…');
     if(!loading)loading=poseModel().finally(()=>{loading=null});
     const engine=await loading;
     if(id!==run)return;
@@ -89,12 +95,13 @@ async function start(){
     const media=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
     if(id!==run){media.getTracks().forEach(t=>t.stop());return}
     stream=media;video.srcObject=stream;
-    await video.play();if(id!==run)return;
+    await video.play();if(id!==run)return;video.hidden=false;
     let previous=-1;
     function tick(){
       if(run!==id)return;
       if(video.readyState>=2 && video.currentTime!==previous){
         previous=video.currentTime;
+        if(match)$('#elapsed').textContent=matchClock(now()-match.start);
         if(canvas.width!==video.videoWidth || canvas.height!==video.videoHeight){
           canvas.width=video.videoWidth;canvas.height=video.videoHeight;
         }
@@ -111,9 +118,9 @@ async function start(){
           match.frame(now(),true,kind);
           if(kind){
             const guess=personal.predict(previous)
-            $('#personal').textContent=modelInfo+' · '+(guess?guess+'?':'Uncertain')
+            $('#personal').hidden=!guess;$('#personal').textContent=guess?'Model estimate · '+guess:''
             until=previous+.85;lastEvent=kind==='Smash attempts'?'Possible smash':kind==='Backhands'?'Possible backhand':'Swing';refresh()}
-          if(previous>=until&&lastEvent){lastEvent='';$('#personal').textContent=modelInfo}
+          if(previous>=until&&lastEvent){lastEvent='';$('#personal').hidden=true}
           message('Locked · '+(lastEvent?'#'+match.events.length+' '+lastEvent:
             p[$('#hand').value==='right'?16:15].visibility<.38?'Wrist hidden':'Ready · '+match.events.length+' swings'));
           }
@@ -125,10 +132,13 @@ async function start(){
   }catch(err){
     if(run!==id)return;
     stopPractice();
-    message(stage==='model'?'Pose model could not load. Check internet access, then tap Start live camera again.':
+    message(stage==='model'?'Pose model could not load. Check internet access, then tap Start camera again.':
       'Camera could not start. Allow camera access in Android settings, then retry.');
   }
 }
 $('#camera').onclick=()=>start();
-$('#stop').onclick=stopPractice;$('#stop').style.display='none';
-$('#hand').onchange=resetMotion;
+$('#stop').onclick=stopPractice;
+$('#hand').onchange=()=>{
+  try{localStorage.setItem('racketHand',$('#hand').value)}catch{}
+  resetMotion();
+};

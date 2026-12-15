@@ -1,4 +1,4 @@
-# Rally Lens for Android 0.6
+# Rally Lens for Android 0.7
 
 This source build uses dev.rallylens. The app opens directly into a
 landscape-only live camera practice screen. It does not import or upload
@@ -42,7 +42,7 @@ as production releases.
 
 ## Match reports
 
-Start the camera, tap the player, then choose End match & see stats. The
+Start the camera, tap the player, then choose End match. The
 clock starts at first selection and includes periods without tracking.
 Keep the same player throughout, including after a lost lock. Backgrounding
 the activity also ends capture. The last ten finished reports are kept in
