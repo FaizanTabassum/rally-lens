@@ -21,7 +21,7 @@ canvas.onclick=e=>{
   const x=(e.clientX-r.left-r.width/2)/h+aspect/2;
   const y=(e.clientY-r.top-r.height/2)/h+.5;
   if(x>=0&&x<=aspect&&y>=0&&y<=1&&lock.select(x,y)){
-    if(!match)match=new Match(now());
+    if(!match){match=new Match(now());window.replays.begin(match)}
     $('#stop').textContent='End match';
     resetMotion();
   }
@@ -75,7 +75,7 @@ function stopPractice(){
   if(url)URL.revokeObjectURL(url);url=null;
   lock.clear();resetMotion();draw(null);live(false);message(hint);
   $('#historyBtn').hidden=!hasReports;
-  if(completed){hasReports=true;window.saveMatch(completed)}
+  if(completed){window.replays.finish(completed);hasReports=true;window.saveMatch(completed)}
 }
 let hasReports=!$('#historyBtn').hidden;
 window.stopPractice=stopPractice;
@@ -106,6 +106,7 @@ async function start(){
           canvas.width=video.videoWidth;canvas.height=video.videoHeight;
         }
         try{
+          if(match)window.replays.capture(video,previous);
           const poses=engine.detectForVideo(video,performance.now()).landmarks;
           const p=lock.update(poses,previous,canvas.width/canvas.height);draw(p);
           if(!p){
@@ -118,6 +119,7 @@ async function start(){
           match.frame(now(),true,kind);
           if(kind){
             const guess=personal.predict(previous)
+            window.replays.mark(previous,match.events.at(-1)[0],detector,guess)
             $('#personal').hidden=!guess;$('#personal').textContent=guess?'Model estimate · '+guess:''
             until=previous+.85;lastEvent=kind==='Smash attempts'?'Possible smash':kind==='Backhands'?'Possible backhand':'Swing';refresh()}
           if(previous>=until&&lastEvent){lastEvent='';$('#personal').hidden=true}
@@ -136,7 +138,7 @@ async function start(){
       'Camera could not start. Allow camera access in Android settings, then retry.');
   }
 }
-$('#camera').onclick=()=>start();
+$('#camera').onclick=window.replays.choose;
 $('#stop').onclick=stopPractice;
 $('#hand').onchange=()=>{
   try{localStorage.setItem('racketHand',$('#hand').value)}catch{}

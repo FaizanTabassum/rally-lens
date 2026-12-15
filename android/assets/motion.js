@@ -1,7 +1,7 @@
 // Times in seconds. Compare wrist travel relative to the player's moving torso.
 class SwingDetector {
   constructor(){this.reset()}
-  reset(){this.history=[];this.cooldown=-Infinity;this.axis=0}
+  reset(){this.history=[];this.cooldown=-Infinity;this.axis=0;this.lastSwing=-Infinity;this.candidates=[]}
   update(t,pose,side,aspect){
     const right=side==='right'
     const [s,e,w,o]=right?[12,14,16,11]:[11,13,15,12]
@@ -30,7 +30,13 @@ class SwingDetector {
       if(p.y<-.5&&p.raised&&dy>.68&&dy>Math.abs(dx)*.65)kind='Smash attempts'
       else if(p.axis===sample.axis&&p.x*p.axis<-.2&&dx*p.axis>.78&&Math.abs(dy)<Math.abs(dx))kind='Backhands'
       else if(travel>=1.02 && (Math.abs(dx)>.68||dy>0||sample.y>-.45))kind='Other swings'
-      if(kind){this.history=[];this.cooldown=t+.38;return kind}
+      if(kind){
+        // Broad candidates only. A single overhead can be a drop or smash.
+        this.candidates=[kind]
+        if(p.y<-.35 && dy>.4 && travel/dt<10)this.candidates.push('Drops')
+        if(p.y>.45 && dy<.25 && t-(this.lastSwing??-Infinity)>2.5)this.candidates.push('Serves')
+        this.lastSwing=t
+        this.history=[];this.cooldown=t+.38;return kind}
     }
   }
 }

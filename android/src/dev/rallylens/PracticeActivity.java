@@ -24,6 +24,7 @@ public final class PracticeActivity extends Activity {
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        web.addJavascriptInterface(new ReplayWriter(this),"GalleryWriter");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 return true;
@@ -37,7 +38,7 @@ public final class PracticeActivity extends Activity {
                 String path = url.getPath();
                 String mime = path.endsWith(".html") ? "text/html" : "text/javascript";
                 try {
-                    if ("/camera.html".equals(path) || "/personal.js".equals(path) || "/learned.js".equals(path) || "/practice.js".equals(path) || "/report.js".equals(path) || "/target.js".equals(path) || "/motion.js".equals(path))
+                    if ("/replay.js".equals(path) || "/camera.html".equals(path) || "/personal.js".equals(path) || "/learned.js".equals(path) || "/practice.js".equals(path) || "/report.js".equals(path) || "/target.js".equals(path) || "/motion.js".equals(path))
                         return new WebResourceResponse(mime, "UTF-8", getAssets().open(path.substring(1)));
                 } catch (IOException ignored) {}
                 return new WebResourceResponse("text/plain", "UTF-8", null);
@@ -71,6 +72,11 @@ public final class PracticeActivity extends Activity {
             else waiting.deny();
             waiting = null;
         }
+    }
+    void replayFinished(boolean saved){
+        runOnUiThread(()->{
+            if(!isDestroyed())web.evaluateJavascript("window.replayResult?.("+saved+")",null);
+        });
     }
     @Override protected void onStop() {
         super.onStop();

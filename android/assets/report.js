@@ -45,6 +45,9 @@ else {
   historyButton.hidden=!games.length
   function render(index){
     const game=games[index],{duration,tracked,events}=game
+    get('jump').hidden=!game.picks?.length
+    get('jump').textContent='Replays ('+(game.clips||[]).length+')'
+    window.replays.render(game)
     const {step,bins,counts,totals,peak,best}=summarize(game)
     const total=events.length
     const rate=duration>=1?(total*60/duration).toFixed(1):'—'
@@ -62,6 +65,7 @@ else {
     get('peak').textContent=peak?'Busiest interval · '+matchClock(best*step)+' – '+matchClock(Math.min(duration,(best+1)*step))+' · '+peak+' swings':'No swings detected during this match.'
     get('saveNote').textContent=failed?'Storage unavailable. This report may disappear when you close the app.':'Last 10 matches saved on this phone.'
   }
+  get('jump').onclick=()=>get('highlights').scrollIntoView({block:'start'})
   function open(){
     picker.replaceChildren(...games.map((g,i)=>new Option(new Date(g.date).toLocaleString(),String(i))))
     picker.selectedIndex=0
@@ -69,10 +73,17 @@ else {
   }
   picker.onchange=()=>render(picker.selectedIndex)
   historyButton.onclick=open
-  get('closeReport').onclick=()=>panel.hidden=true
+  get('closeReport').onclick=()=>{window.replays.stopPlayer();panel.hidden=true}
+  window.clipsChanged=game=>{
+    if(!games.includes(game))return
+    try{localStorage.setItem(historyKey,JSON.stringify(games));failed=false}catch{failed=true}
+    if(!panel.hidden&&games[picker.selectedIndex]===game)render(picker.selectedIndex)
+  }
   window.saveMatch=game=>{
+    if(games.length>=10)window.replays.expire(games[9])
     games=[game,...games].slice(0,10)
     try{localStorage.setItem(historyKey,JSON.stringify(games));failed=false}catch{failed=true}
     historyButton.hidden=false;open()
   }
+  window.replays.restore(games)
 }

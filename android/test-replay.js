@@ -1,0 +1,60 @@
+// Simulated WebView storage and native bridge. Device codecs still need device tests.
+const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict')
+const nodes={},db=new Map(),sent=[]
+const element=()=>({children:[],removeAttribute(){},scrollIntoView(){},
+  append(...items){this.children.push(...items)},replaceChildren(){this.children=[]},
+  getContext:()=>({fillRect(){},drawImage(){}}),toBlob(fn){fn('frame')}})
+const get=id=>nodes[id]??=element()
+const win={}
+const env=vm.createContext({window:win,matchClock:String,localStorage:{getItem(){},setItem(){}},
+ document:{createElement:element,getElementById:get},setTimeout(){},start(){},
+ URL:{createObjectURL:()=> 'playback'},FileReader:class{readAsDataURL(blob){this.result='test,'+blob;this.onload()}},
+ indexedDB:{open(){
+   const r={result:{transaction(){
+     const tx={objectStore:()=>({
+       put(value,key){db.set(key,value);return {}},
+       get(key){return {result:db.get(key)}},delete(key){db.delete(key);return {}}
+     })}
+     queueMicrotask(()=>tx.oncomplete())
+     return tx
+   }}}
+   queueMicrotask(()=>r.onsuccess());return r
+ }}})
+vm.runInContext(fs.readFileSync(__dirname+'/assets/replay.js','utf8'),env)
+async function test(){
+ const api=win.replays,g={date:123}
+ api.choose()
+ assert(get('pick0').checked)
+ get('startReplay').onclick()
+ api.begin(g)
+ for(let i=0;i<50;i++){
+   api.capture({videoWidth:640,videoHeight:360},i/10)
+   if(i===20||i===35)api.mark(i/10,i/10,{candidates:['Smash attempts']})
+ }
+ const ready=new Promise(resolve=>win.clipsChanged=resolve)
+ api.finish(g)
+ await ready
+ assert.equal(db.size,2)
+ win.clipsChanged=api.render
+ api.render(g)
+ const row=i=>get('clipList').children[i].children
+ await row(0)[1].onclick()
+ assert.equal(get('still').src,'playback')
+ let success=false
+ win.GalleryWriter={begin:()=>true,frame:(b,t)=>{sent.push(t);return b==='frame'},finish:()=>{
+   queueMicrotask(()=>win.replayResult(success));return true
+ }}
+ await row(0)[2].onclick()
+ assert.equal(db.size,2);assert.equal(g.clips[0].state,'ready')
+ success=true
+ await row(0)[2].onclick()
+ assert.equal(g.clips[0].state,'saved')
+ assert.equal(sent[0],0);assert.equal(sent.at(-1),3500)
+ await row(1)[3].onclick()
+ assert.equal(g.clips[1].state,'ready')
+ await row(1)[3].onclick()
+ assert.equal(g.clips[1].state,'deleted')
+ assert.equal(db.size,0)
+ console.log('Replay storage, playback, export failure/retry and confirmed deletion passed')
+}
+test().catch(err=>{console.error(err);process.exitCode=1})

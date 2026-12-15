@@ -1,4 +1,4 @@
-# Rally Lens for Android 0.7
+# Rally Lens for Android 0.8
 
 This source build uses dev.rallylens. The app opens directly into a
 landscape-only live camera practice screen. It does not import or upload
@@ -49,3 +49,23 @@ the activity also ends capture. The last ten finished reports are kept in
 WebView local storage. Clearing app data removes them. The chart groups
 candidate swings by elapsed time, including a possibly shorter final bin.
 Target visibility estimates tracked time from consecutive pose frames.
+
+## Replay review
+
+Set up match opens a remembered checklist (smashes by default). With no
+boxes checked the app skips replay capture. Candidate filters apply only to
+replays. The graph still uses the three original swing categories. Underhand
+swings after a pause and slower overheads are rough serve and drop candidates.
+They may overlap, and a missed swing creates no clip.
+
+The rolling buffer samples silent 640×360 JPEGs from the camera at up to
+about 16 fps, limited by the pose loop. Each selected event keeps up to two
+seconds before and 1.5 seconds after it, truncated at session boundaries.
+Private IndexedDB clips expire with the last ten reports. Review below the
+graph or use Replays. Delete requires a second tap. Keep in Gallery encodes
+an H.264 MP4 into Movies/Rally Lens through MediaStore on Android 10+.
+Saving removes the temporary copy after publication. Record with consent.
+
+Run node android/test-live.js and node android/test-replay.js. On device,
+check the first and last clips, portrait-free landscape playback, overlapping
+shots, storage-full handling, and Gallery playback after restarting the app.
