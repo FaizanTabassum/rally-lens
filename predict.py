@@ -2,6 +2,18 @@
 from pathlib import Path
 import numpy as np
 
+def features(pose):
+    """One hitter, COCO order, image-plane x/y in bounding-box-diagonal units."""
+    joints = np.asarray(pose, dtype=np.float32)[:,5:17]
+    good = np.isfinite(joints).all(axis=(1,2)) & (np.ptp(joints[:,:,1], axis=1) > .04)
+    if len(joints) < 3 or good.mean() < .6:
+        raise ValueError('Insufficient visible pose')
+    joints = joints - joints[:,6:8].mean(axis=1, keepdims=True)
+    joints = joints.reshape(len(joints), -1)
+    query = np.linspace(0,len(joints)-1,12)
+    seq = np.stack([np.interp(query, np.flatnonzero(good), col[good]) for col in joints.T])
+    return np.concatenate([seq.ravel(),np.diff(seq,axis=1).ravel()]).astype('float32')
+
 def classify(features, path):
     with np.load(path,allow_pickle=False) as weights:
         z=np.clip((features-weights['mean'])/weights['scale'],-8,8)
@@ -14,7 +26,6 @@ def classify(features, path):
 
 if __name__=='__main__':
     import argparse
-    from train import features
     p=argparse.ArgumentParser()
     p.add_argument('joints',type=Path)
     p.add_argument('--player',choices=('top','bottom'),required=True)
@@ -22,3 +33,54 @@ if __name__=='__main__':
     a=np.load(args.joints,allow_pickle=False)[:,int(args.player=='bottom')]
     for target in ('stroke','backhand'):
         print(target,classify(features(a)[None],Path(__file__).parent/'artifacts'/f'{target}.npz')[0])
+
+
+def stroke_at(poses, positions, frame, fps):
+    """Vote across three contact windows and flag conflicts with projected flight."""
+    order = [0, 2, 5, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]
+    half = round(.5 * fps)
+    shift = max(1, round(.08 * fps))
+    vectors = []
+    for center in (frame-shift, frame, frame+shift):
+        if center < half or center+half >= len(poses):
+            continue
+        sequence = np.full((2*half+1, 17, 2), np.nan)
+        for j, pose in enumerate(poses[center-half:center+half+1]):
+            if pose is None:
+                continue
+            visible = pose[pose[:, 2] > .5, :2]
+            if len(visible) < 10:
+                continue
+            size = np.linalg.norm(np.ptp(visible, axis=0))
+            if size > 0:
+                sequence[j] = pose[order, :2] / size
+        try:
+            vectors.append(features(sequence))
+        except ValueError:
+            continue
+    if len(vectors) < 2:
+        return 'Uncertain', 'insufficient pose'
+    votes = classify(np.stack(vectors), Path(__file__).parent / 'artifacts/stroke.npz')
+    labels, counts = np.unique(votes, return_counts=True)
+    winner = str(labels[counts.argmax()])
+    if counts.max() < 2:
+        return 'Uncertain', ', '.join(votes)
+    # Use image-plane displacement only as a consistency check for low returns.
+    pose = poses[frame]
+    if pose is None or frame not in positions:
+        return winner + '?', 'missing contact geometry'
+    shoulders = pose[11:13, :2].mean(axis=0)
+    torso = np.linalg.norm(shoulders - pose[23:25, :2].mean(axis=0))
+    flight = [positions[i] for i in range(frame, frame+round(.25*fps)+1) if i in positions]
+    if torso < 5 or len(flight) < 4:
+        return winner + '?', 'short flight'
+    rise = (flight[0][1] - np.median(np.asarray(flight)[-3:, 1])) / torso
+    low = flight[0][1] > shoulders[1] + .2*torso
+    detail = f'votes {list(map(str, votes))}, rise {rise:.2f}, low {low}'
+    if low and rise > 1 and winner in ('lift', 'block', 'net shot', 'push'):
+        return 'Lift', detail
+    if low and winner in ('smash', 'clear', 'drop'):
+        return 'Uncertain', detail
+    if winner == "lift" and rise < 1:
+        return "Lift?", detail
+    return winner.capitalize(), detail

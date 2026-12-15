@@ -8,6 +8,7 @@ import re
 import zipfile
 from collections import Counter
 import numpy as np
+from predict import features
 from sklearn.linear_model import RidgeClassifier
 from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
@@ -20,18 +21,6 @@ FAMILY = {
     '撲球':'net kill','擋小球':'block','放小球':'net shot','殺球':'smash','點扣':'smash',
     '發短球':'short serve','發長球':'long serve','長球':'clear'
 }
-
-def features(pose):
-    """One hitter, COCO order, image-plane x/y in bounding-box-diagonal units."""
-    joints = np.asarray(pose, dtype=np.float32)[:,5:17]
-    good = np.isfinite(joints).all(axis=(1,2)) & (np.ptp(joints[:,:,1], axis=1) > .04)
-    if len(joints) < 3 or good.mean() < .6:
-        raise ValueError('Insufficient visible pose')
-    joints = joints - joints[:,6:8].mean(axis=1, keepdims=True)
-    joints = joints.reshape(len(joints), -1)
-    query = np.linspace(0,len(joints)-1,12)
-    seq = np.stack([np.interp(query, np.flatnonzero(good), col[good]) for col in joints.T])
-    return np.concatenate([seq.ravel(),np.diff(seq,axis=1).ravel()]).astype('float32')
 
 def annotations(path):
     result = {}

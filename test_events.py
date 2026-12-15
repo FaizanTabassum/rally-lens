@@ -1,0 +1,101 @@
+import unittest
+import numpy as np
+from events import detect
+
+
+class Events(unittest.TestCase):
+    def setUp(self):
+        self.q = np.ones((33,3))
+        self.q[:,0] = 100
+        self.q[11:13,1] = 60
+        self.q[23:25,1] = 100
+        self.q[27:29,1] = 160
+        self.poses = [self.q.copy() for _ in range(90)]
+        self.launch = {i:(120,100-5*(i-40)) for i in range(40,50)}
+
+    def kinds(self, track, contacts=(), label='Lift'):
+        return [e.kind for e in detect(self.poses,track,30,contacts,lambda *_:(label,''))]
+
+    def test_serve_without_peak_and_no_double_count(self):
+        self.assertEqual(self.kinds(self.launch), ['serve'])
+        self.assertEqual(self.kinds(self.launch,[41]), ['serve'])
+
+    def test_pickup_and_lunge(self):
+        for q in self.poses[36:45]:
+            q[11:13,1] = 90
+            q[16,1] = 143
+        self.assertEqual(self.kinds({},[40]), ['pickup'])
+        incoming = {i:(120,110+5*(i-40)) for i in range(28,40)}
+        self.assertEqual(self.kinds({**incoming,**self.launch},[40]), ['hit'])
+
+    def test_pose_alone_is_insufficient(self):
+        self.assertEqual(self.kinds({},[40],'Short serve'), ['review'])
+        self.poses = [None]*90
+        self.assertEqual(self.kinds(self.launch), [])
+
+
+class ReviewTests(unittest.TestCase):
+    def test_nearest_window_only(self):
+        from events import Event
+        from review import compare
+        rows = [dict(match_seconds=t, review='Pickup') for t in (120.1,120.5)]
+        result = compare(rows,[Event(12,'hit','Lift')],30,offset=120)
+        self.assertEqual([r['status'] for r in result], ['Miss','Conflict'])
+
+
+class RallyRules(unittest.TestCase):
+    def test_merging_prefers_contact_over_peak(self):
+        from events import Event, consolidate
+        peak = Event(3,'hit','Hit?')
+        contact = Event(20,'hit','Lift')
+        next_hit = Event(50,'hit','Hit?')
+        self.assertEqual(consolidate([peak,contact,next_hit],30),[contact,next_hit])
+
+    def test_missing_pose_and_idle_movement(self):
+        from events import rally_events
+        self.assertEqual(rally_events([None]*80,{},30,[],None,[35]),[])
+
+    def test_hidden_contact_with_approach_and_departure(self):
+        from events import rally_events
+        for fps in [24,30,60]:
+            q = np.ones((33,3))
+            q[:,0] = 100
+            q[11:13,1] = 60
+            q[23:25,1] = 100
+            q[27:29,1] = 160
+            poses = [q.copy() for _ in range(2*fps)]
+            for j,a in enumerate(poses):
+                a[16,:2] = [100+90*(j-fps)/fps,75]
+            track = {i:(110,110-100*abs(i-fps)/fps) for i in range(2*fps)
+                     if abs(i-fps)>.18*fps}
+            result = rally_events(poses,track,fps,[],None,[fps])
+            self.assertEqual([e.kind for e in result],['hit'])
+            self.assertEqual(rally_events(poses,{},fps,[],None,[fps]),[])
+
+    def test_overlapping_labels_replace_with_count(self):
+        from review import count_audit
+        from events import Event
+        labels = [dict(match_seconds=x,review='Hit') for x in [1,1.7,3]]
+        windows = [dict(start_seconds=1,end_seconds=2,near_contacts='1 hit')]
+        checks,rows = count_audit(labels,windows,[Event(30,'hit','Lift')],30,0)
+        self.assertEqual(checks,[(1,2,1,1)])
+        self.assertEqual([r['status'] for r in rows],['Miss'])
+        with self.assertRaises(ValueError):
+            count_audit(labels,windows*2,[],30,0)
+
+    def test_brief_reach_requires_quiet_play_and_visible_wrist(self):
+        from events import brief_pickups, Event
+        poses = [None]*90
+        for i in (39,40):
+            q = np.ones((33,3))
+            q[11:13,1],q[23:25,1],q[27:29,1] = 85,100,150
+            q[15,1] = 120
+            poses[i] = q
+        def check(track, known=()):
+            return list(brief_pickups(poses,track,30,[40,46],known))
+        self.assertEqual([e.frame for e in check({})],[40])
+        self.assertEqual(check({},[Event(41,'pickup','Pickup?')]),[])
+        self.assertEqual(check({i:(i*4,180) for i in range(25,48)}),[])
+        for i in (39,40):
+            poses[i][15,2]=.3
+        self.assertEqual(check({}),[])

@@ -36,3 +36,34 @@ These are offline classification baselines. Continuous rally event detection, ph
 - Match-indexed annotation archive distributed by Adapted-HitNet: https://github.com/raneeng/Adapted-HitNet/tree/936c2f84c5f285803ae494084d06110ebad54623/data_prep/shuttleset
 
 The model package contains the training and inference code, learned weights and evaluation, with links and checksums for source data.
+
+### First full-rally hit-count check
+
+On the [Talasila–Roy clip](https://www.youtube.com/shorts/TjsOs5wmWfk), the reviewer counted 11 near-side contacts and confirmed that each appeared once in the candidate replay. The detector produced 11 candidates, with zero misses and zero false alarms on this clip. This check covers hit detection only. Stroke labels and exact contact frames were not reviewed.
+
+### Near-side events in offline replay
+
+Run replay.py with --tracknet and a fixed rear-court camera. The overlay estimates
+rally hits separately from possible serves and pickups. A hit may still have
+an unknown stroke type. A conflicting serve prediction goes to Review and
+does not increment Hits. Event times are relative to the input clip.
+
+The new rules use body position and shuttle flight. They can miss racket-only
+scoops or confuse returning the shuttle between points with a serve. A gap
+in tracking can also hide incoming flight. These are candidates for review.
+Run python3 -m unittest test_events for synthetic regression checks.
+
+### Comparing near-side detection rules
+
+The default replay combines wrist motion and surrounding flight, near-wrist
+trajectory reversals and strict contacts. Detections within 0.8 seconds may
+be merged, favouring contacts with stronger evidence. This can hide fast
+exchanges. Pass --baseline for strict contacts only. Each shuttle replay
+also exports an events CSV including merged proposals.
+
+For the reviewed 2–5 minute cut, use --offset 120 --save-tracks tracks.npz
+--review Rally-Lens-Events-Labels.csv in addition to --tracknet MODEL.onnx.
+Then run python3 benchmark.py tracks.npz Rally-Lens-Events-Labels.csv.
+The comparison uses one-to-one matching within 0.4 seconds. These windows
+were selected around candidates and used for development, so scores cannot
+estimate match-wide accuracy.
