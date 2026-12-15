@@ -8,6 +8,20 @@ The next milestone is synchronized Android camera and Wear OS motion capture. Li
 
 Two supervised classifiers trained on professional singles stroke clips on a Mac. One predicts 12 stroke families. The other predicts the dataset's backhand flag. The weights, scaler, classes, and layer biases are stored in plain NumPy archives.
 
+### One-command local setup and labeling
+
+Run `./local_setup.sh` on macOS or Linux to create a Python environment, install the project dependencies, start Ollama if needed, download the local `qwen2.5vl:3b` vision model, fetch the public pose dataset and labels, and train the existing stroke and backhand models. The model download is several GB and requires a working internet connection. Ollama processes video frames on this computer; clips and labels are not uploaded by this workflow.
+
+The fetched ShuttleSet archive contains pose sequences and annotations, not source videos. The vision model therefore cannot relabel that archive. To create local suggestions for your own contact-centered video clips, run:
+
+    .venv/bin/python local_label.py clips/*.mp4
+
+The script samples frames locally and asks Ollama for a suggested stroke and hand label. It asks you to accept, edit, or reject each suggestion. Only labels marked reviewed can be used by `train_local.py`. That trainer expects one matching pose sequence in `data/local_poses/<video-name>_joints.npy` per reviewed video, keeps video groups separate for evaluation, and writes `artifacts/local_stroke.npz`. It needs at least 10 reviewed clips across two classes. The repository does not yet include video-to-pose extraction, so the end-to-end path from ordinary match footage through a trained model is not complete. Raw videos, labels, and pose files stay under ignored `data/` paths.
+
+Vision suggestions are an annotation aid, not verified ground truth. The existing ShuttleSet model remains the validated baseline; the new local model is experimental and should not replace it until evaluated on held-out sessions and players.
+
+Local locations on the setup computer: repository checkout `/Users/faizan/Documents/Codex/rally-lens`; Ollama model store `/Users/faizan/.ollama/models`; project data and review queue under `<repository>/data/` (ignored by Git); project Python environment `<repository>/.venv/` (created by setup, ignored by Git). Re-cloning the repository on another account or computer restores tracked code only. Each machine needs Ollama, its own model download, Python dependencies, and its own local data.
+
 ## Use the trained models
 
 From this folder, activate the Python environment and run:
