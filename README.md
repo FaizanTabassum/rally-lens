@@ -105,3 +105,22 @@ above shoulder and relative wrist acceleration in projected torso lengths
 and torso lengths per second squared. These are diagnostic proxies only.
 Acceleration is sensitive to landmark noise and does not determine shot type.
 BH means possible backhand. The original event timestamp stays unchanged.
+
+### Motion ensemble (v9)
+
+Run the following after training the overhead specialist.
+
+    python3 train_motion.py
+    python3 compare_motion.py
+
+The second network adds shoulder-relative wrist velocity, acceleration,
+reach and elbow extension across 12 resampled poses. Motion is in normalized
+clip time. These features do not estimate physical racket speed. The pose
+archive lacks continuous shuttle tracks, so the flight check remains a
+separate replay step.
+
+Validation macro F1 selected a 75% original / 25% motion probability blend
+from five weights. On the same 983 segmented test shots across held-out
+matches, accuracy was 69.38% for the original model, 66.63% for motion
+alone and 71.52% for the blend (macro F1 0.7113). These results reuse
+the v8 test split. They do not measure continuous-video detection.

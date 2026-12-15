@@ -14,15 +14,22 @@ def features(pose):
     seq = np.stack([np.interp(query, np.flatnonzero(good), col[good]) for col in joints.T])
     return np.concatenate([seq.ravel(),np.diff(seq,axis=1).ravel()]).astype('float32')
 
-def classify(features, path):
+def probabilities(features, path):
     with np.load(path,allow_pickle=False) as weights:
         z=np.clip((features-weights['mean'])/weights['scale'],-8,8)
         layers=sum(name.startswith('w') for name in weights.files)
         for i in range(layers):
             z=z@weights[f'w{i}']+weights[f'b{i}']
             if i+1<layers: z=np.maximum(0,z)
-        idx=(z.ravel()>0).astype(int) if z.shape[-1]==1 else np.argmax(z,axis=1)
-        return weights['labels'][idx]
+        if z.shape[-1]==1:
+            z = np.column_stack((np.zeros(len(z)),z.ravel()))
+        scores = np.exp(z-z.max(axis=1,keepdims=True))
+        return weights['labels'], scores/scores.sum(axis=1,keepdims=True)
+
+
+def classify(features, path):
+    labels, scores = probabilities(features,path)
+    return labels[scores.argmax(axis=1)]
 
 if __name__=='__main__':
     import argparse
@@ -193,6 +200,18 @@ def overhead_evidence(poses, positions, frame, fps):
     return center,height,accel,'unknown'
 
 
+def overhead_votes(vectors):
+    import json
+    from motion import augment
+    root = Path(__file__).parent/'artifacts'
+    weight = json.loads((root/'blend.json').read_text())['motion_weight']
+    labels, base = probabilities(vectors,root/'overhead.npz')
+    other, dynamics = probabilities(augment(vectors),root/'motion.npz')
+    if not np.array_equal(labels,other) or not 0 <= weight <= 1:
+        raise ValueError('Incompatible overhead models')
+    return labels[((1-weight)*base + weight*dynamics).argmax(axis=1)]
+
+
 def overhead_prediction(poses, positions, frame, fps):
     evidence = overhead_evidence(poses,positions,frame,fps)
     if evidence is None:
@@ -201,7 +220,7 @@ def overhead_prediction(poses, positions, frame, fps):
     vectors = pose_windows(poses,center,fps)
     if len(vectors)<2 or direction=='unknown':
         return 'Overhead', evidence
-    votes = classify(np.stack(vectors),Path(__file__).parent/'artifacts/overhead.npz')
+    votes = overhead_votes(np.stack(vectors))
     # Flight is a consistency check, not a calibrated measurement of speed.
     labels,counts = np.unique(votes,return_counts=True)
     choice = str(labels[counts.argmax()])

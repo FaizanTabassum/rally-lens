@@ -142,7 +142,7 @@ class OverheadTests(unittest.TestCase):
         import predict
         with patch.object(predict,'overhead_evidence',return_value=(10,.8,50,'down')), \
              patch.object(predict,'pose_windows',return_value=[np.zeros(2)]*3), \
-             patch.object(predict,'classify') as model:
+             patch.object(predict,'overhead_votes') as model:
             model.side_effect = [['clear']*3,['smash','drop','smash'],['drop']*3]
             for label in ['Overhead','Possible Smash','Drop']:
                 self.assertEqual(predict.overhead_prediction([],{},10,30)[0],label)
@@ -156,3 +156,24 @@ class OverheadTests(unittest.TestCase):
         self.assertEqual(evidence[0],20)
         self.assertEqual(evidence[3],'unknown')
         self.assertEqual(predict.overhead_prediction(poses,{},12,30)[0],'Overhead')
+
+
+class MotionFeatures(unittest.TestCase):
+    def test_static_and_straight_arm(self):
+        from motion import augment
+        x = np.zeros((1,552),dtype=np.float32)
+        joints = x[:,:288].reshape(1,12,2,12)
+        joints[:,2,0,:] = .2
+        joints[:,4,0,:] = .4
+        y = augment(x)
+        self.assertTrue(np.isfinite(y).all())
+        np.testing.assert_allclose(y[0,624:648:2],1)
+        np.testing.assert_allclose(y[0,-4:],0)
+        joints[:,4,0,6:] += .2
+        self.assertGreater(augment(x)[0,-4],0)
+
+    def test_exported_blend(self):
+        from predict import overhead_votes
+        labels = overhead_votes(np.zeros((2,552),dtype=np.float32))
+        self.assertEqual(len(labels),2)
+        self.assertTrue(set(labels)<= {'clear','drop','smash'})
