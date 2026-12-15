@@ -25,6 +25,14 @@ public final class PracticeActivity extends Activity {
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);
         web.addJavascriptInterface(new ReplayWriter(this),"GalleryWriter");
+        Intent sessions=new Intent().setClassName(this,"dev.rallylens.SessionsActivity");
+        if(sessions.resolveActivityInfo(getPackageManager(),0)!=null){
+            web.addJavascriptInterface(new Object(){
+                @JavascriptInterface public void open(){
+                    runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())startActivity(sessions);});
+                }
+            },"WristSessions");
+        }
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 return true;

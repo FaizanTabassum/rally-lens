@@ -1,0 +1,17 @@
+def assetsDir = layout.buildDirectory.dir("generated/phoneAssets")
+def prepare = tasks.register('preparePhoneAssets', Sync) {
+    from('../../android/assets')
+    from('../../mobile') { include 'index.html','core.js','app.js' }
+    into assetsDir
+    def model = file(System.getenv('RALLY_STROKES') ?: '../../artifacts/mobile.json')
+    inputs.file(model)
+    doLast {
+        new File(assetsDir.get().asFile,'weights.js').text='window.strokeWeights='+model.text
+    }
+}
+android.sourceSets.main {
+    java.srcDir '../../android/src'
+    res.srcDir '../../android/res'
+    assets.srcDir assetsDir
+}
+tasks.named('preBuild').configure { dependsOn prepare }

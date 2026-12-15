@@ -158,3 +158,8 @@ $('#hand').onchange=()=>{
   try{localStorage.setItem('racketHand',$('#hand').value)}catch{}
   resetMotion();
 };
+
+if(window.WristSessions){
+  $('#wristBtn').hidden=false
+  $('#wristBtn').onclick=()=>window.WristSessions.open()
+}

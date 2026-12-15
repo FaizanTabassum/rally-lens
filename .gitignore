@@ -8,3 +8,7 @@ android/build/
 *.apk
 *.idsig
 trainer/private/
+
+wear/.gradle/
+wear/**/build/
+wear/local.properties
