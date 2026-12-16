@@ -15,6 +15,12 @@ function resetMotion(){
   net.clear();detector.reset();personal.samples=[];lastEvent='';until=-1;
   $('#personal').hidden=true;
 }
+function pauseTracking(t){
+  // A dropped frame must not erase the half-second post-contact window.
+  // Never bridge a lost identity or a gap longer than pose interpolation allows.
+  if(!lock.target||t-lock.target.t>.2)resetMotion()
+  else $('#personal').hidden=true
+}
 canvas.onclick=e=>{
   if(!stream)return;
   const r=canvas.getBoundingClientRect(),aspect=canvas.width/canvas.height;
@@ -112,7 +118,7 @@ async function start(){
           const p=lock.update(poses,previous,canvas.width/canvas.height);draw(p);
           if(!p){
             match?.frame(now(),false);
-            resetMotion();
+            pauseTracking(previous);
             message(lock.target?'Target obscured · Counting paused':lock.lost?'Lock lost · Tap your player again':lock.people.length?'Tap your player’s chest to lock':'Looking for players…');
           }else{
           net.observe(previous,p,canvas.width/canvas.height)

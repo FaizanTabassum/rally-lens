@@ -5,6 +5,7 @@ import numpy as np
 from sklearn.metrics import classification_report,confusion_matrix,f1_score,accuracy_score
 from threadpoolctl import threadpool_limits
 from train import read_data
+from predict import design, forward
 
 def split(data,root):
     with zipfile.ZipFile(root/'labels.zip') as z:
@@ -19,21 +20,6 @@ def split(data,root):
     assert not set(parts[0][2])&set(parts[1][2])
     assert all(not matches[g]&unseen for part in parts[:2] for g in set(part[2]))
     return parts
-
-def design(x,kind):
-    if kind=='dense':return x.reshape(len(x),1,-1)
-    if kind=='graph':
-        edges=[(0,1),(0,2),(1,3),(2,4),(3,5),(0,6),(1,7),(6,7),(6,8),(7,9),(8,10),(9,11)]
-        a=np.zeros((12,12),np.float32)
-        for i,j in edges:a[i,j]=a[j,i]=1
-        a/=a.sum(1,keepdims=True)
-        neighbours=(a@x.reshape(-1,12,2)).reshape(x.shape)
-        x=np.concatenate([x,neighbours],axis=2)
-    return np.concatenate([x[:,:-2],x[:,1:-1],x[:,2:]],axis=2)
-
-def forward(x,w,b,u,c):
-    h=np.maximum(0,x@w+b)
-    return h,h.reshape(len(x),-1)@u+c
 
 def fit(x,y,v,vy,kind,n):
     rng=np.random.default_rng(92)

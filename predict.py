@@ -14,6 +14,37 @@ def features(pose):
     seq = np.stack([np.interp(query, np.flatnonzero(good), col[good]) for col in joints.T])
     return np.concatenate([seq.ravel(),np.diff(seq,axis=1).ravel()]).astype('float32')
 
+def design(x,kind):
+    if kind=='dense':return x.reshape(len(x),1,-1)
+    if kind=='graph':
+        edges=[(0,1),(0,2),(1,3),(2,4),(3,5),(0,6),(1,7),(6,7),(6,8),(7,9),(8,10),(9,11)]
+        a=np.zeros((12,12),np.float32)
+        for i,j in edges:a[i,j]=a[j,i]=1
+        a/=a.sum(1,keepdims=True)
+        neighbours=(a@x.reshape(-1,12,2)).reshape(x.shape)
+        x=np.concatenate([x,neighbours],axis=2)
+    return np.concatenate([x[:,:-2],x[:,1:-1],x[:,2:]],axis=2)
+
+def forward(x,w,b,u,c):
+    h=np.maximum(0,x@w+b)
+    return h,h.reshape(len(x),-1)@u+c
+
+def logits(model,x):
+    """Match StrokeNet.predict, including folded temporal layers on the phone."""
+    a=np.clip((x-model['mean'])/model['scale'],-6,6)
+    if model['kind']!='tcn':
+        return forward(design(a,model['kind']),*map(np.asarray,model['params']))[1]
+    votes=[]
+    for member in model['members']:
+        h=a
+        for w,b in member[:-1]:
+            windows=np.concatenate([h[:,:-2],h[:,1:-1],h[:,2:]],axis=2)
+            h=np.maximum(0,windows@np.asarray(w)+b)
+        w,b=member[-1]
+        votes.append(h.reshape(len(h),-1)@np.asarray(w)+b)
+    return np.mean(votes,axis=0)
+
+
 def probabilities(features, path):
     with np.load(path,allow_pickle=False) as weights:
         z=np.clip((features-weights['mean'])/weights['scale'],-8,8)

@@ -131,5 +131,8 @@ aside{padding:clamp(10px,4vh,24px) 14px;display:flex;flex-direction:column;justi
 </div><p id="peak"></p>
 <small>Estimated movements from first lock to finish. Gaps in tracking can lower counts. <span id="saveNote"></span></small>
 <div id="shotSummary"></div><section id="highlights" hidden><h2>Review replays</h2><p id="clipNote" role="status"></p>
-<div id="screen" hidden><img id="still" alt="Replay"></div><div id="clipList"></div></section>
+<div id="screen" hidden><img id="still" alt="Replay">
+<div class="actions"><button id="prevFrame" aria-label="Previous frame">−1</button>
+<button id="pauseReplay">Pause</button><button id="nextFrame" aria-label="Next frame">+1</button>
+<button id="speedReplay">1×</button><span id="frameStamp"></span></div></div><div id="clipList"></div></section>
 </section><script src="learned.js"></script><script src="personal.js"></script><script src="target.js"></script><script src="motion.js"></script><script src="replay.js"></script><script src="report.js"></script><script src="weights.js"></script><script src="classify.js"></script><script src="practice.js"></script></html>

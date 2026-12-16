@@ -4,9 +4,11 @@ def prepare = tasks.register('preparePhoneAssets', Sync) {
     from('../../mobile') { include 'index.html','core.js','app.js' }
     into assetsDir
     def model = file(System.getenv('RALLY_STROKES') ?: '../../artifacts/mobile.json')
+    def details = file('../../research/review/shots.json')
+    inputs.file(details)
     inputs.file(model)
     doLast {
-        new File(assetsDir.get().asFile,'weights.js').text='window.strokeWeights='+model.text
+        new File(assetsDir.get().asFile,'weights.js').text='window.strokeWeights='+model.text+';window.strokeDetails='+details.text
     }
 }
 android.sourceSets.main {

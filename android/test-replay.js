@@ -5,10 +5,10 @@ const element=()=>({children:[],setAttribute(){},removeAttribute(){},scrollIntoV
   append(...items){this.children.push(...items)},replaceChildren(){this.children=[]},
   getContext:()=>({fillRect(){},drawImage(){}}),toBlob(fn){fn('frame')}})
 const get=id=>nodes[id]??=element()
-const win={strokeWeights:require('./../artifacts/mobile.json')}
+const win={strokeDetails:require('../research/review/shots.json'),strokeWeights:require('./../artifacts/mobile.json')}
 const env=vm.createContext({window:win,Option:class{},matchClock:String,localStorage:{getItem(){},setItem(){}},
  document:{createElement:element,getElementById:get},setTimeout(){},start(){},
- URL:{createObjectURL:()=> 'playback'},FileReader:class{readAsDataURL(blob){this.result='test,'+blob;this.onload()}},
+ URL:{revokeObjectURL(){},createObjectURL:()=> 'playback'},FileReader:class{readAsDataURL(blob){this.result='test,'+blob;this.onload()}},
  indexedDB:{open(){
    const r={result:{transaction(){
      const tx={objectStore:()=>({
@@ -40,6 +40,12 @@ async function test(){
  const row=i=>get('clipList').children[i].children
  await row(0)[1].onclick()
  assert.equal(get('still').src,'playback')
+ get('nextFrame').onclick()
+ assert.match(get('frameStamp').textContent,/^2 /)
+ get('prevFrame').onclick()
+ assert.match(get('frameStamp').textContent,/^1 /)
+ get('speedReplay').onclick()
+ assert.equal(get('speedReplay').textContent,'0.5×')
  let success=false
  win.GalleryWriter={begin:()=>true,frame:(b,t)=>{sent.push(t);return b==='frame'},finish:()=>{
    queueMicrotask(()=>win.replayResult(success));return true
@@ -70,7 +76,14 @@ async function test(){
  win.GalleryWriter.review=payload=>{saved=JSON.parse(payload);return true}
  win.clipsChanged=api.render
  row(1)[0].value='clear';row(1)[1].value='Forehand'
- await row(1)[2].onclick()
+ row(1)[0].onchange()
+ assert.equal(row(1)[2].hidden,false)
+ row(1)[2].value='High defensive'
+ await row(1)[3].onclick()
+ assert.equal(saved.variation,'High defensive')
+ row(1)[0].value='flick serve';row(1)[0].onchange()
+ assert.equal(row(1)[2].value,'')
+ assert.equal(row(1)[2].hidden,true)
  assert.equal(saved.shot,'clear');assert.equal(saved.side,'Forehand')
  assert.deepEqual(saved.seq,seq);assert(!('frames' in saved))
  assert.equal(game.clips[0].review,'clear')

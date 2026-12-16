@@ -4,16 +4,18 @@ from pathlib import Path
 from collections import Counter
 import numpy as np
 from sklearn.metrics import f1_score,accuracy_score,confusion_matrix
-from train_mobile import run,split,read_data,threadpool_limits,forward,design
+from train_mobile import run,split,read_data,threadpool_limits
+from predict import logits
 
 PRIVATE=Path('trainer/private/mobile')
 BASE=Path('artifacts/mobile.json')
 
-def pull(dest):
+def pull(dest,preview=False):
     adb=Path(os.environ['ANDROID_HOME'])/'platform-tools/adb' if 'ANDROID_HOME' in os.environ else 'adb'
     dest.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run([str(adb),'pull','/sdcard/Android/data/dev.rallylens/files/reviews/.',tmp],check=True)
+        package='dev.rallylens.preview' if preview else 'dev.rallylens'
+        subprocess.run([str(adb),'pull',f'/sdcard/Android/data/{package}/files/reviews/.',tmp],check=True)
         for p in Path(tmp).rglob('*.json'):
             if p.is_file() and not p.is_symlink() and p.stat().st_size<=18000:
                 shutil.copyfile(p,dest/p.name)
@@ -50,8 +52,7 @@ def partition(rows):
 
 def evaluate(model,test):
     x,y,g=test
-    a=np.clip((x-model['mean'])/model['scale'],-6,6)
-    z=forward(design(a,model['kind']),*map(np.asarray,model['params']))[1]
+    z=logits(model,x)
     labels=model['labels']
     pred=np.asarray(labels)[z.argmax(1)]
     return dict(accuracy=accuracy_score(y,pred),macro_f1=f1_score(y,pred,labels=np.unique(y),average='macro',zero_division=0),
@@ -76,12 +77,13 @@ def personalize(directory,root,artifacts,dest):
 if __name__=='__main__':
     cli=argparse.ArgumentParser()
     cli.add_argument('--pull',action='store_true')
+    cli.add_argument('--preview',action='store_true',help='Pull from the separate preview package')
     cli.add_argument('--train',action='store_true')
     cli.add_argument('--build',action='store_true')
     cli.add_argument('--data',type=Path,default=Path('data'))
     args=cli.parse_args()
     directory=PRIVATE/'reviews'
-    if args.pull:pull(directory)
+    if args.pull:pull(directory,args.preview)
     if args.train or args.build:
         with threadpool_limits(2):
             passed=personalize(directory,args.data,BASE.parent,PRIVATE/'candidate')

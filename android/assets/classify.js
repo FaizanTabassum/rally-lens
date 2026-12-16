@@ -28,10 +28,33 @@ class StrokeNet {
     }
     return seq
   }
-  predict(seq){
-    const {kind,labels,mean,scale,params}=this.model
-    const [w,b,u,c]=params
-    let x=seq.map(row=>row.map((v,i)=>Math.min(6,Math.max(-6,(v-mean[i])/scale[i]))))
+  temporal(x){
+    const z=this.model.labels.map(()=>0)
+    for(const member of this.model.members){
+      let rows=x
+      for(let layer=0;layer<member.length;layer++){
+        const [w,b]=member[layer],last=layer===member.length-1
+        const next=[]
+        for(let t=0;t<(last?1:rows.length-2);t++){
+          const h=b.slice()
+          let k=0
+          for(let r=t;r<(last?rows.length:t+3);r++){
+            const row=rows[r]
+            for(let j=0;j<row.length;j++){
+              const weights=w[k++],value=row[j]
+              if(value!==0)for(let i=0;i<h.length;i++)h[i]+=value*weights[i]
+            }
+          }
+          if(last)for(let i=0;i<h.length;i++)z[i]+=h[i]/this.model.members.length
+          else next.push(h.map(v=>Math.max(0,v)))
+        }
+        rows=next
+      }
+    }
+    return z
+  }
+  legacy(x){
+    const {kind,params:[w,b,u,c]}=this.model
     if(kind==='graph'){
       const adj=[[1,2,6],[0,3,7],[0,4],[1,5],[2],[3],[0,7,8],[1,6,9],[6,10],[7,11],[8],[9]]
       x=x.map(r=>r.concat(adj.flatMap(ns=>[0,1].map(k=>ns.reduce((sum,j)=>sum+r[2*j+k],0)/ns.length))))
@@ -45,6 +68,12 @@ class StrokeNet {
         if(v>0)for(let i=0;i<z.length;i++)z[i]+=v*u[j*h.length+k][i]
       })
     })
+    return z
+  }
+  predict(seq){
+    const {kind,labels,mean,scale}=this.model
+    const x=seq.map(row=>row.map((v,i)=>Math.min(6,Math.max(-6,(v-mean[i])/scale[i]))))
+    const z=kind==='tcn'?this.temporal(x):this.legacy(x)
     const best=Math.max(...z),score=1/z.reduce((sum,v)=>sum+Math.exp(v-best),0)
     const top=labels[z.indexOf(best)]
     return {top,score,shot:score>=.7?top:'unsure'}

@@ -41,7 +41,7 @@ else {
    el('options').hidden=true
    start()
  }
- let session=null,dbPromise,view=0,playback=0,exporting=false
+ let session=null,dbPromise,view=0,playback=0,activeURL,exporting=false
  function database(){
    if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{
      const req=indexedDB.open('rally-clips',1)
@@ -99,7 +99,7 @@ else {
      if(r&&!c.names.length&&!s.game.picks.includes('All swings')&&!s.game.picks.includes(filter))continue
      const id=s.game.date+'-'+s.seq++
      const meta={id,label:c.label,at:c.at,state:'pending'}
-     if(r)Object.assign(meta,{shot:r.shot||'unsure',index:r.index,hand:r.hand,version:r.version,trainable:!!r.seq})
+     if(r)Object.assign(meta,{shot:r.shot||'unsure',score:r.score,index:r.index,hand:r.hand,version:r.version,trainable:!!r.seq})
      s.game.clips.push(meta)
      s.writes.push(Promise.all(c.frames.map(async f=>({t:f.t,blob:await f.blob}))).then(async frames=>{
        frames=frames.filter(f=>f.blob)
@@ -140,20 +140,35 @@ else {
  }
  function stopPlayer(){
    playback++;el('screen').hidden=true
+   if(activeURL)URL.revokeObjectURL(activeURL)
+   activeURL=null
+   for(const id of ['prevFrame','nextFrame','pauseReplay','speedReplay'])el(id).onclick=null
    el('still').removeAttribute('src')
  }
  function play(frames){
-   const token=++playback
    el('screen').hidden=false
-   let i=0
+   let i=0,paused=false,speed=1
+   const pause=el('pauseReplay'),rate=el('speedReplay')
    function show(){
-     if(token!==playback||i===frames.length)return
-     const image=el('still'),url=URL.createObjectURL(frames[i].blob)
-     image.src=url
-     const wait=(frames[i+1]?.t-frames[i].t)*1000||120
-     i++
-     setTimeout(()=>{URL.revokeObjectURL(url);show()},wait)
+     const token=++playback
+     if(activeURL)URL.revokeObjectURL(activeURL)
+     activeURL=URL.createObjectURL(frames[i].blob)
+     el('still').src=activeURL
+     const end=i===frames.length-1
+     el('frameStamp').textContent=(i+1)+' / '+frames.length+' · '+(frames[i].t-frames[0].t).toFixed(2)+'s'
+     pause.textContent=end?'Restart':paused?'Play':'Pause'
+     rate.textContent=speed+'×'
+     if(!paused&&!end)setTimeout(()=>{
+       if(token===playback){i++;show()}
+     },Math.max(1,(frames[i+1].t-frames[i].t)*1000/speed))
    }
+   el('prevFrame').onclick=()=>{paused=true;i=Math.max(0,i-1);show()}
+   el('nextFrame').onclick=()=>{paused=true;i=Math.min(frames.length-1,i+1);show()}
+   pause.onclick=()=>{
+     if(i===frames.length-1){i=0;paused=false}else paused=!paused
+     show()
+   }
+   rate.onclick=()=>{speed=speed===1 ? .5 : speed===.5 ? .25 : 1;show()}
    show()
  }
  function data(blob){
@@ -179,7 +194,9 @@ else {
    div.className='review'
    const select=document.createElement('select')
    select.setAttribute('aria-label','Correct stroke')
-   for(const shot of [...window.strokeWeights.labels,'pickup','no hit','unsure'])select.append(new Option(shot,shot))
+   const details=window.strokeDetails||{}
+   const manual=['flick serve','drive serve','defensive return','intercept','other stroke','pickup','no hit','unsure']
+   for(const shot of new Set([...window.strokeWeights.labels,...manual]))select.append(new Option(shot,shot))
    select.value=c.review||c.shot
    const side=document.createElement('select')
    side.setAttribute('aria-label','Stroke side')
@@ -187,10 +204,21 @@ else {
    side.value=c.side||'Side unknown'
    const ok=document.createElement('button'),note=document.createElement('span')
    ok.textContent=c.review?'Update':c.shot==='unsure'?'Submit':'Correct'
-   select.onchange=()=>{ok.textContent='Submit';note.textContent=''}
-   side.onchange=select.onchange
+   const variation=document.createElement('select')
+   variation.setAttribute('aria-label','Shot variation')
+   function variants(){
+     const key=Object.keys(details).find(name=>name.toLowerCase()===select.value)
+     const options=details[key]||[]
+     variation.replaceChildren(new Option('Variation unknown',''),...options.map(v=>new Option(v,v)))
+     variation.hidden=!options.length
+     variation.value=select.value===c.review&&options.includes(c.variation)?c.variation:''
+   }
+   variants()
+   const changed=()=>{ok.textContent='Submit';note.textContent=''}
+   select.onchange=()=>{variants();changed()}
+   side.onchange=variation.onchange=changed
    note.textContent=c.review?'Reviewed':c.trainable?'':'Limited pose · stats only'
-   div.append(select,side,ok,note);box.append(div)
+   div.append(select,side,variation,ok,note);box.append(div)
    ok.onclick=async()=>{
      if(exporting||c.state!=='ready')return
      ok.disabled=true
@@ -199,10 +227,10 @@ else {
          const data=await query('get',c.id)
          if(!data?.seq||!window.GalleryWriter.review(JSON.stringify({
            id:c.id,match:game.date,at:c.at,hand:c.hand,version:c.version,
-           predicted:c.shot,shot:select.value,side:side.value,seq:data.seq
+           predicted:c.shot,shot:select.value,side:side.value,variation:variation.value,seq:data.seq
          })))throw Error('Storage failed')
        }
-       c.review=select.value;c.side=side.value
+       c.review=select.value;c.side=side.value;c.variation=variation.value
        window.clipsChanged(game)
      }catch{note.textContent='Could not save. Try again.'}
      finally{ok.disabled=false}
@@ -222,7 +250,8 @@ else {
      row.className='clip'
      let armed=false
      const title=document.createElement('span')
-     title.textContent=matchClock(c.at)+' · '+(c.review||c.shot||c.label)
+     title.textContent=matchClock(c.at)+' · '+(c.review||c.shot||c.label)+
+     (c.variation?' · '+c.variation:'')+(!c.review&&c.shot!=='unsure'&&Number.isFinite(c.score)?' · '+Math.round(c.score*100)+'%':'')
      row.append(title);box.append(row)
      if(c.state!=='ready'){
        row.append({saved:'Saved to Gallery',deleted:'Deleted',pending:'Preparing…',failed:'Clip unavailable'}[c.state])

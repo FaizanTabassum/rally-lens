@@ -43,3 +43,5 @@ In the second setting, the model left 818 shots undecided. These results measure
 Use separate branches for app, model and data changes. Keep private recordings, reviews, signing keys and downloaded weights out of Git. For the existing development Mac, see [local setup](LOCAL_SETUP.md).
 
 The [first video experiment](research/README.md) compared pose, video and both together on one recording. We need independent matches before changing the phone model.
+
+[Review shuttle flight, train a temporal model and test the Android preview](research/FLIGHT.md)
