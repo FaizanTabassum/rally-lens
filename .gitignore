@@ -12,3 +12,4 @@ trainer/private/
 wear/.gradle/
 wear/**/build/
 wear/local.properties
+.venv-video/

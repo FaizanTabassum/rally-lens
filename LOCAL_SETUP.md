@@ -78,3 +78,10 @@ Android updates.
 2. Check installed SDK/model/runtime paths above before downloading anything.
 3. Keep all private video work inside `trainer/private/auto_sandbox/`.
 4. Run trainer checks with `trainer/.venv/bin/python -m unittest discover -s trainer`.
+
+## Frozen video experiment
+
+The verified V-JEPA 2 ViT-L checkpoint is under ignored data/vjepa2 in this
+checkout. Use --local data/vjepa2 to avoid downloading the weights again.
+The pilot environment was /tmp/rl-probe-env. If it has expired, follow
+[the research setup](research/README.md). Keep pilot.npz and raw recordings private.
