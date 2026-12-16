@@ -4,11 +4,17 @@ Build an open-source badminton companion that helps a player practise, hear a us
 
 ## Current foundation
 
-V9 provides offline replay, event detection and experimental shot estimates. The 71.5% result covers 983 preselected overhead clips across three classes. It does not establish live accuracy. The watch, audio coach and product screens below are planned.
+V9 provides offline replay, event detection and experimental shot estimates. The 71.5% result covers 983 preselected overhead clips across three classes. It does not establish live accuracy. The [app branch](https://github.com/FaizanTabassum/rally-lens/tree/feature/training-loop) includes a live camera, replay review and a standalone Wear OS recorder. Clock alignment and live coaching are still open.
 
 ## First release · One player, one drill
 
 Start with the Galaxy S25 Ultra, Galaxy Watch 6 Classic on the racket wrist and Bluetooth earphones paired to the phone. Keep the phone usable by itself. Target other Wear OS watches through sensor capability checks and per-device calibration.
+
+### Video classification research
+
+- [x] Add a frozen V-JEPA 2 feature extractor and a supervised linear probe on the app branch.
+- [ ] Compare video, pose and combined features on identical reviewed clips from unseen players and matches.
+- [ ] Score the hitter tracker and contact detector separately on continuous rallies. Measure misses, false alarms and timing errors before reporting end-to-end accuracy.
 
 ### 1. Record a synchronized practice session — next
 
