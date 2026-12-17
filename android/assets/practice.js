@@ -1,10 +1,44 @@
 const $=s=>document.querySelector(s);
 const video=$('video'),canvas=$('canvas'),ctx=canvas.getContext('2d');
-const message=text=>$('#status').textContent=text;
+const message=text=>$('#live').hidden?$('#intro').textContent=text:$('#status').textContent=text;
+const hint=$('#intro').textContent;
+try{if(localStorage.getItem('racketHand')==='left')$('#hand').value='left'}catch{}
+function live(on){
+  $('#live').hidden=!on;$('#home').hidden=on;video.hidden=true;
+  $('#elapsed').textContent='0:00';$('#stop').textContent='Cancel';
+}
+const net=new StrokeNet(window.strokeWeights);
+const lock=new PlayerLock();
+let match=null,until=-1,estimateUntil=-1;
+const now=()=>performance.now()/1000;
+function resetMotion(){
+  net.clear();detector.reset();personal.samples=[];lastEvent='';until=-1;
+  $('#personal').hidden=true;
+}
+function pauseTracking(t){
+  // A dropped frame must not erase the half-second post-contact window.
+  // Never bridge a lost identity or a gap longer than pose interpolation allows.
+  if(!lock.target||t-lock.target.t>.2)resetMotion()
+  else $('#personal').hidden=true
+}
+canvas.onclick=e=>{
+  if(!stream)return;
+  const r=canvas.getBoundingClientRect(),aspect=canvas.width/canvas.height;
+  const h=Math.min(r.height,r.width/aspect);
+  const x=(e.clientX-r.left-r.width/2)/h+aspect/2;
+  const y=(e.clientY-r.top-r.height/2)/h+.5;
+  if(x>=0&&x<=aspect&&y>=0&&y<=1&&lock.select(x,y)){
+    if(!match){match=new Match(now());window.replays.begin(match)}
+    $('#stop').textContent='End match';
+    resetMotion();
+  }
+};
 const detector=new SwingDetector();
+const personal=new PersonalTrainer(window.rallyModel);
+$('#personal').hidden=true;
 const edges=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,31],[28,32]];
 const colors=['#b8fe73','#87dceb'];
-let runner,loading,run=0,stream,url,loop,counts,lastEvent;
+let runner,loading,run=0,stream,url,loop,lastEvent;
 const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const model='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 
@@ -13,12 +47,21 @@ async function poseModel(){
   const {FilesetResolver,PoseLandmarker}=await import(base+'/vision_bundle.mjs');
   const files=await FilesetResolver.forVisionTasks(base+'/wasm');
   runner=await PoseLandmarker.createFromOptions(files,{
-    baseOptions:{modelAssetPath:model,delegate:'CPU'},runningMode:'VIDEO',numPoses:1
+    baseOptions:{modelAssetPath:model,delegate:'CPU'},runningMode:'VIDEO',numPoses:4
   });
   return runner;
 }
 function draw(pose){
   ctx.clearRect(0,0,canvas.width,canvas.height);
+  for(const [i,p] of lock.people.entries()){
+    const selected=p.pose===pose,r=Math.max(13,canvas.height*.031);
+    ctx.fillStyle=selected?'#d5fb72':'#17221add';
+    ctx.strokeStyle=selected?'#102016':'white';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(p.x*canvas.height,p.y*canvas.height,r,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.fillStyle=ctx.strokeStyle;ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.font='bold '+Math.floor(r*1.15)+'px sans-serif';
+    ctx.fillText(selected?'✓':String(i+1),p.x*canvas.height,p.y*canvas.height);
+  }
   if(!pose)return;
   const x=p=>p.x*canvas.width,y=p=>p.y*canvas.height;
   ctx.lineWidth=Math.max(3,canvas.width/220);ctx.lineCap='round';
@@ -32,48 +75,77 @@ function draw(pose){
   }
 }
 function stopPractice(){
+  const completed=match?.finish(now());match=null;
   run++;cancelAnimationFrame(loop);video.onended=null;
   if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
   video.pause();video.srcObject=null;video.removeAttribute('src');video.load();
   if(url)URL.revokeObjectURL(url);url=null;
-  draw(null);$('#stop').style.display='none';message('Practice stopped.');
+  lock.clear();resetMotion();draw(null);live(false);message(hint);
+  $('#historyBtn').hidden=!hasReports;
+  if(completed){window.replays.finish(completed);hasReports=true;window.saveMatch(completed)}
 }
+let hasReports=!$('#historyBtn').hidden;
 window.stopPractice=stopPractice;
-function refresh(){ $('#stats').textContent=Object.entries(counts).map(([k,v])=>k+' · '+v).join('\n') }
-async function start(file){
+function refresh(){ $('#stats').innerHTML=Object.entries({'Total swings':match?.events.length||0,...(match?.counts||Object.fromEntries(strokes.map(k=>[k,0])))}).map(([k,v])=>'<span>'+k+'</span><b>'+v+'</b>').join('') }
+async function start(){
   stopPractice();const id=run;
-  counts={'Smash attempts':0,'Backhands':0,'Other swings':0};refresh();
-  detector.reset();lastEvent='';$('#stop').style.display='block';
+  refresh();$('#historyBtn').hidden=true;
+  live(true);
   let stage='model';
   try{
-    message('Loading pose model. Internet access is required for model assets.');
+    message('Preparing camera…');
     if(!loading)loading=poseModel().finally(()=>{loading=null});
     const engine=await loading;
     if(id!==run)return;
-    stage=file?'video':'camera';
-    if(file){url=URL.createObjectURL(file);video.src=url}
-    else{
-      message('Opening rear camera…');
-      const media=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:540}}});
-      if(id!==run){media.getTracks().forEach(t=>t.stop());return}
-      stream=media;video.srcObject=stream;
-    }
-    await video.play();if(id!==run)return;
-    video.onended=()=>{stopPractice();message('Video complete. Final counts are shown.')};
+    stage='camera';
+    message('Opening rear camera…');
+    const media=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+    if(id!==run){media.getTracks().forEach(t=>t.stop());return}
+    stream=media;video.srcObject=stream;
+    await video.play();if(id!==run)return;video.hidden=false;
     let previous=-1;
     function tick(){
       if(run!==id)return;
       if(video.readyState>=2 && video.currentTime!==previous){
         previous=video.currentTime;
+        if(match)$('#elapsed').textContent=matchClock(now()-match.start);
         if(canvas.width!==video.videoWidth || canvas.height!==video.videoHeight){
           canvas.width=video.videoWidth;canvas.height=video.videoHeight;
         }
         try{
+          if(match)window.replays.capture(video,previous);
           const poses=engine.detectForVideo(video,performance.now()).landmarks;
-          const p=poses[0];draw(p);
+          const p=lock.update(poses,previous,canvas.width/canvas.height);draw(p);
+          if(!p){
+            match?.frame(now(),false);
+            pauseTracking(previous);
+            message(lock.target?'Target obscured · Counting paused':lock.lost?'Lock lost · Tap your player again':lock.people.length?'Tap your player’s chest to lock':'Looking for players…');
+          }else{
+          net.observe(previous,p,canvas.width/canvas.height)
+          const pending=net.waiting[0]
+          net.step(previous)
+          if(previous>estimateUntil)$('#personal').hidden=true
+          if(pending?.result.shot){
+            estimateUntil=previous+1.3
+            $('#personal').hidden=false
+            $('#personal').textContent='#'+(pending.result.index+1)+' · '+pending.result.shot
+          }
+          personal.observe(previous,p,$('#hand').value==='right'?'Right':'Left',canvas.width,canvas.height)
           const kind=detector.update(previous,p,$('#hand').value,canvas.width/canvas.height);
-          if(kind){counts[kind]++;lastEvent=kind==='Smash attempts'?'Possible smash':kind==='Backhands'?'Possible backhand':'Swing';refresh()}
-          message(p?'Tracking player'+(lastEvent?' · '+lastEvent:''):'Looking for a player · Keep the racket arm in view.');
+          match.frame(now(),true,kind);
+          if(kind){
+            const guess=personal.predict(previous)
+            const gap=match.events.length<2?Infinity:match.events.at(-1)[0]-match.events.at(-2)[0]
+            const result={index:match.events.length-1,gap,hand:$('#hand').value,version:net.model.version}
+            match.results.push(result)
+            net.waiting.push({t:previous,result})
+            window.replays.mark(previous,match.events.at(-1)[0],detector,guess,result)
+            if(guess){estimateUntil=previous+.5;$('#personal').hidden=false;$('#personal').textContent='Model estimate · '+guess}
+            until=previous+.85;lastEvent=kind==='Smash attempts'?'Possible smash':kind==='Backhands'?'Possible backhand':'Swing';refresh()}
+          if(previous>=until&&lastEvent){lastEvent=''}
+          message('Locked · '+(lastEvent?'#'+match.events.length+' '+lastEvent:
+            p[$('#hand').value==='right'?16:15].visibility<.38?'Wrist hidden':'Ready · '+match.events.length+' swings'));
+          }
         }catch(err){stopPractice();message('Pose tracking stopped: '+err.message);return}
       }
       loop=requestAnimationFrame(tick);
@@ -82,11 +154,18 @@ async function start(file){
   }catch(err){
     if(run!==id)return;
     stopPractice();
-    message(stage==='model'?'Model could not load. Check internet access and tap Start camera or open the video again.':
-      stage==='camera'?'Camera could not start. Allow camera access and retry.':'Could not play this video. Try an MP4.');
+    message(stage==='model'?'Pose model could not load. Check internet access, then tap Start camera again.':
+      'Camera could not start. Allow camera access in Android settings, then retry.');
   }
 }
-$('#camera').onclick=()=>start(null);
-$('#file').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)start(file)};
-$('#stop').onclick=stopPractice;$('#stop').style.display='none';
-$('#hand').onchange=()=>detector.reset();
+$('#camera').onclick=window.replays.choose;
+$('#stop').onclick=stopPractice;
+$('#hand').onchange=()=>{
+  try{localStorage.setItem('racketHand',$('#hand').value)}catch{}
+  resetMotion();
+};
+
+if(window.WristSessions){
+  $('#wristBtn').hidden=false
+  $('#wristBtn').onclick=()=>window.WristSessions.open()
+}

@@ -1,0 +1,321 @@
+{
+  "scope": "Single recording, chronological four-event diagnostic only",
+  "complete_poses": {
+    "model": "facebook/vjepa2-vitl-fpc64-256",
+    "revision": "b3c1679b7c34d3255ef3547f27c7b226aefab26f",
+    "classes": [
+      "Hit",
+      "No hit",
+      "Pickup",
+      "Serve"
+    ],
+    "counts": {
+      "train": 15,
+      "val": 7,
+      "test": 7
+    },
+    "results": {
+      "video": {
+        "C": 0.001,
+        "validation_macro_f1": 0.7416666666666666,
+        "accuracy": 0.7142857142857143,
+        "macro_f1": 0.6041666666666666,
+        "per_class": {
+          "Hit": {
+            "precision": 0.5,
+            "recall": 1.0,
+            "f1-score": 0.6666666666666666,
+            "support": 1.0
+          },
+          "No hit": {
+            "precision": 0.75,
+            "recall": 0.75,
+            "f1-score": 0.75,
+            "support": 4.0
+          },
+          "Pickup": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1-score": 0.0,
+            "support": 1.0
+          },
+          "Serve": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 1.0
+          },
+          "accuracy": 0.7142857142857143,
+          "macro avg": {
+            "precision": 0.5625,
+            "recall": 0.6875,
+            "f1-score": 0.6041666666666666,
+            "support": 7.0
+          },
+          "weighted avg": {
+            "precision": 0.6428571428571429,
+            "recall": 0.7142857142857143,
+            "f1-score": 0.6666666666666666,
+            "support": 7.0
+          }
+        },
+        "confusion": [
+          [
+            1,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            3,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            1
+          ]
+        ]
+      },
+      "pose": {
+        "C": 0.001,
+        "validation_macro_f1": 0.6428571428571428,
+        "accuracy": 0.8571428571428571,
+        "macro_f1": 0.8809523809523809,
+        "per_class": {
+          "Hit": {
+            "precision": 0.5,
+            "recall": 1.0,
+            "f1-score": 0.6666666666666666,
+            "support": 1.0
+          },
+          "No hit": {
+            "precision": 1.0,
+            "recall": 0.75,
+            "f1-score": 0.8571428571428571,
+            "support": 4.0
+          },
+          "Pickup": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 1.0
+          },
+          "Serve": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 1.0
+          },
+          "accuracy": 0.8571428571428571,
+          "macro avg": {
+            "precision": 0.875,
+            "recall": 0.9375,
+            "f1-score": 0.8809523809523809,
+            "support": 7.0
+          },
+          "weighted avg": {
+            "precision": 0.9285714285714286,
+            "recall": 0.8571428571428571,
+            "f1-score": 0.8707482993197279,
+            "support": 7.0
+          }
+        },
+        "confusion": [
+          [
+            1,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            3,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            1
+          ]
+        ]
+      },
+      "fusion": {
+        "C": 0.001,
+        "validation_macro_f1": 0.7416666666666666,
+        "accuracy": 0.8571428571428571,
+        "macro_f1": 0.8809523809523809,
+        "per_class": {
+          "Hit": {
+            "precision": 0.5,
+            "recall": 1.0,
+            "f1-score": 0.6666666666666666,
+            "support": 1.0
+          },
+          "No hit": {
+            "precision": 1.0,
+            "recall": 0.75,
+            "f1-score": 0.8571428571428571,
+            "support": 4.0
+          },
+          "Pickup": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 1.0
+          },
+          "Serve": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 1.0
+          },
+          "accuracy": 0.8571428571428571,
+          "macro avg": {
+            "precision": 0.875,
+            "recall": 0.9375,
+            "f1-score": 0.8809523809523809,
+            "support": 7.0
+          },
+          "weighted avg": {
+            "precision": 0.9285714285714286,
+            "recall": 0.8571428571428571,
+            "f1-score": 0.8707482993197279,
+            "support": 7.0
+          }
+        },
+        "confusion": [
+          [
+            1,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            3,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            1
+          ]
+        ]
+      }
+    }
+  },
+  "all_video": {
+    "model": "facebook/vjepa2-vitl-fpc64-256",
+    "revision": "b3c1679b7c34d3255ef3547f27c7b226aefab26f",
+    "classes": [
+      "Hit",
+      "No hit",
+      "Pickup",
+      "Serve"
+    ],
+    "counts": {
+      "train": 22,
+      "val": 10,
+      "test": 11
+    },
+    "results": {
+      "video": {
+        "C": 1.0,
+        "validation_macro_f1": 0.7638888888888888,
+        "accuracy": 0.6363636363636364,
+        "macro_f1": 0.6833333333333333,
+        "per_class": {
+          "Hit": {
+            "precision": 0.5,
+            "recall": 1.0,
+            "f1-score": 0.6666666666666666,
+            "support": 2.0
+          },
+          "No hit": {
+            "precision": 0.75,
+            "recall": 0.6,
+            "f1-score": 0.6666666666666666,
+            "support": 5.0
+          },
+          "Pickup": {
+            "precision": 0.5,
+            "recall": 0.3333333333333333,
+            "f1-score": 0.4,
+            "support": 3.0
+          },
+          "Serve": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 1.0
+          },
+          "accuracy": 0.6363636363636364,
+          "macro avg": {
+            "precision": 0.6875,
+            "recall": 0.7333333333333334,
+            "f1-score": 0.6833333333333333,
+            "support": 11.0
+          },
+          "weighted avg": {
+            "precision": 0.6590909090909091,
+            "recall": 0.6363636363636364,
+            "f1-score": 0.6242424242424242,
+            "support": 11.0
+          }
+        },
+        "confusion": [
+          [
+            2,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            3,
+            1,
+            0
+          ],
+          [
+            1,
+            1,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            1
+          ]
+        ]
+      }
+    }
+  }
+}

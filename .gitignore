@@ -7,3 +7,22 @@ android/build/
 *.jks
 *.apk
 *.idsig
+trainer/private/
+
+wear/.gradle/
+wear/**/build/
+wear/local.properties
+.venv-video/
+
+# Local Graphify index
+graphify-out/
+
+trainingdata/
+
+trainingdata-originals/
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.part
+*.ytdl

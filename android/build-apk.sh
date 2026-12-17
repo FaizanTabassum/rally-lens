@@ -13,9 +13,30 @@ temp="$(mktemp -d)"
 trap 'rm -rf "$temp"' EXIT
 mkdir -p "$temp/classes" "$temp/dex"
 cp -R assets "$temp/assets"
+printf 'window.strokeWeights=' > "$temp/assets/weights.js"
+cat "${RALLY_STROKES:-../artifacts/mobile.json}" >> "$temp/assets/weights.js"
+printf ';window.strokeDetails=' >> "$temp/assets/weights.js"
+cat ../research/review/shots.json >> "$temp/assets/weights.js"
+if [[ -n "${RALLY_MODEL:-}" ]]; then
+    python3 - "$RALLY_MODEL" "$temp/assets/learned.js" <<'PYTHON'
+import json,sys
+from pathlib import Path
+data=json.loads(Path(sys.argv[1]).read_text())
+if data.get('schema')!=1 or len(data['mean'])!=20 or len(data['labels'])<2:
+    raise ValueError('Unsupported personal model')
+Path(sys.argv[2]).write_text('window.rallyModel='+json.dumps(data,allow_nan=False)+';')
+PYTHON
+fi
 cp ../mobile/{index.html,core.js,app.js} "$temp/assets/"
 "$tools/aapt2" compile --dir res -o "$temp/resources.zip"
-"$tools/aapt2" link -I "$platform" -A "$temp/assets" --manifest AndroidManifest.xml -o "$temp/resources.apk" "$temp/resources.zip"
+manifest=AndroidManifest.xml
+if [[ "${RALLY_PREVIEW:-0}" == 1 ]]; then
+    manifest="$temp/AndroidManifest.xml"
+    sed -e 's/package="dev.rallylens"/package="dev.rallylens.preview"/' \
+        -e 's/android:name=".PracticeActivity"/android:name="dev.rallylens.PracticeActivity"/' \
+        -e 's/android:label="Rally Lens"/android:label="Rally Lens Preview"/' AndroidManifest.xml > "$manifest"
+fi
+"$tools/aapt2" link -I "$platform" -A "$temp/assets" --manifest "$manifest" -o "$temp/resources.apk" "$temp/resources.zip"
 find src -name '*.java' -print > "$temp/sources"
 javac --release 17 -classpath "$platform" -d "$temp/classes" @"$temp/sources"
 jar --create --file "$temp/classes.jar" -C "$temp/classes" .

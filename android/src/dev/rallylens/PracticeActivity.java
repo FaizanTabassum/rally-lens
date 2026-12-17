@@ -12,40 +12,41 @@ import java.io.IOException;
 
 public final class PracticeActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
-    private boolean camera;
     private WebView web;
     private PermissionRequest waiting;
-    private ValueCallback<Uri[]> picker;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        camera = getIntent().getBooleanExtra("camera", false);
         web = new WebView(this);
+        web.setBackgroundColor(0xff091515);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        web.addJavascriptInterface(new ReplayWriter(this),"GalleryWriter");
+        Intent sessions=new Intent().setClassName(this,"dev.rallylens.SessionsActivity");
+        if(sessions.resolveActivityInfo(getPackageManager(),0)!=null){
+            web.addJavascriptInterface(new Object(){
+                @JavascriptInterface public void open(){
+                    runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())startActivity(sessions);});
+                }
+            },"WristSessions");
+        }
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                if (!camera && r.isForMainFrame() && r.hasGesture()
-                        && ("https://" + HOST + "/camera.html").equals(r.getUrl().toString())) {
-                    startActivity(new Intent(PracticeActivity.this, PracticeActivity.class)
-                            .putExtra("camera", true));
-                }
                 return true;
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 Uri url = r.getUrl();
                 if (!HOST.equals(url.getHost()) || !"https".equals(url.getScheme()))
-                    return camera && "https".equals(url.getScheme()) &&
+                    return "https".equals(url.getScheme()) &&
                         ("cdn.jsdelivr.net".equals(url.getHost()) || "storage.googleapis.com".equals(url.getHost()))
                         ? null : new WebResourceResponse("text/plain", "UTF-8", null);
                 String path = url.getPath();
                 String mime = path.endsWith(".html") ? "text/html" : "text/javascript";
                 try {
-                    if (camera ? ("/camera.html".equals(path) || "/practice.js".equals(path) || "/motion.js".equals(path))
-                               : ("/index.html".equals(path) || "/core.js".equals(path) || "/app.js".equals(path)))
+                    if ("/weights.js".equals(path) || "/classify.js".equals(path) || "/replay.js".equals(path) || "/camera.html".equals(path) || "/personal.js".equals(path) || "/learned.js".equals(path) || "/practice.js".equals(path) || "/report.js".equals(path) || "/target.js".equals(path) || "/motion.js".equals(path))
                         return new WebResourceResponse(mime, "UTF-8", getAssets().open(path.substring(1)));
                 } catch (IOException ignored) {}
                 return new WebResourceResponse("text/plain", "UTF-8", null);
@@ -53,7 +54,7 @@ public final class PracticeActivity extends Activity {
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(PermissionRequest request) {
-                if (!camera || !HOST.equals(request.getOrigin().getHost()) ||
+                if (!HOST.equals(request.getOrigin().getHost()) ||
                     !java.util.Arrays.asList(request.getResources()).contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
                     request.deny(); return;
                 }
@@ -67,16 +68,9 @@ public final class PracticeActivity extends Activity {
             @Override public void onPermissionRequestCanceled(PermissionRequest request) {
                 if (waiting == request) waiting = null;
             }
-            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> callback, FileChooserParams params) {
-                if (picker != null) picker.onReceiveValue(null);
-                picker = callback;
-                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                    .addCategory(Intent.CATEGORY_OPENABLE).setType(camera ? "video/*" : "*/*"), 2);
-                return true;
-            }
         });
         setContentView(web);
-        web.loadUrl("https://" + HOST + (camera ? "/camera.html" : "/index.html"));
+        web.loadUrl("https://" + HOST + "/camera.html");
     }
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
@@ -87,13 +81,10 @@ public final class PracticeActivity extends Activity {
             waiting = null;
         }
     }
-    @Override protected void onActivityResult(int code, int result, Intent data) {
-        super.onActivityResult(code, result, data);
-        if (code == 2 && picker != null) {
-            picker.onReceiveValue(result == RESULT_OK && data != null && data.getData() != null
-                ? new Uri[]{data.getData()} : null);
-            picker = null;
-        }
+    void replayFinished(boolean saved){
+        runOnUiThread(()->{
+            if(!isDestroyed())web.evaluateJavascript("window.replayResult?.("+saved+")",null);
+        });
     }
     @Override protected void onStop() {
         super.onStop();

@@ -1,156 +1,49 @@
-# Rally Lens · Badminton coach and match tracker
+# Rally Lens
 
-[Product roadmap and milestones](ROADMAP.md)
+Rally Lens helps badminton players review a match. Set a phone behind the court, tap the player to follow, then check the swing timeline and correct the replays. A Wear OS watch can record wrist motion during the same game.
 
-The next milestone is synchronized Android camera and Wear OS motion capture. Live earphone coaching, session review and community features are planned. The current implementation runs offline on a laptop.
+**Current build · Android and Wear OS 0.10**
+Start the phone and watch separately. Watch recordings transfer to the phone after play. The app still needs live testing for doubles, wrist timing and shot accuracy.
 
-## Laptop stroke models
+## Try it
 
-Two supervised classifiers trained on professional singles stroke clips on a Mac. One predicts 12 stroke families. The other predicts the dataset's backhand flag. The weights, scaler, classes, and layer biases are stored in plain NumPy archives.
+| Goal | Where to start |
+| --- | --- |
+| Use the camera and review highlights | [Phone setup](android/README.md) |
+| Record wrist motion and export a CSV | [Paired phone and watch build](wear/README.md) |
+| Track the shuttle, check serves and review stroke suggestions | [Desktop auto-labeling](research/AUTO_LABEL.md) |
+| Track the shuttle, check serves and review stroke suggestions | [Desktop auto-labeling](research/AUTO_LABEL.md) |
+| Review video on a laptop | [Training room](trainer/README.md) |
+| Label clips with friends | [Team review](team-review/README.md) |
+| Train with phone corrections | [Personal training](MOBILE_TRAINING.md) |
+| Compare video and pose models | [V-JEPA 2 experiment](research/README.md) |
 
-## Use the trained models
+For your first match, choose **All swings**. Tap the player’s chest once the camera opens. If players cross and tracking pauses, tap again. After **End match**, review each clip before saving or deleting it. Use **Unsure** when you cannot see the shot clearly.
 
-From this folder, activate the Python environment and run:
+## What happens during a rally?
 
-    .venv/bin/python predict.py 'data/dataset_npy/test/Bottom_切球/39_1_23_9_joints.npy' --player bottom
+1. **Track a player.** MediaPipe estimates body positions. Your tap selects one player from up to four visible poses.
+2. **Find a possible swing.** Wrist movement triggers a short window around a possible contact. A practice swing can trigger it too.
+3. **Estimate the shot.** A small model reads how 12 joints move over roughly one second. It can suggest 12 stroke types or show **Unsure**. If the detector missed the swing, the classifier never sees it.
+4. **Review the evidence.** The graph counts movement candidates. The stroke summary includes your corrections. The phone saves reviewed poses for optional laptop training.
 
-This example predicts drop and unmarked. For a fresh checkout create the environment and fetch the inputs first:
+## How accurate is it?
 
-    python3 -m venv .venv
-    .venv/bin/pip install -r requirements.txt
-    ./fetch-data.sh
-    .venv/bin/python train.py
+The phone classifier was tested on **1,775 already-cut shots from six players excluded from training and validation**. The test supplied the hitter and the shot window.
 
-Tested on macOS with Python 3.14. The fetch script requires curl, shasum and bsdtar with RAR5 support. The archive and extracted skeleton data together occupy about 1 GB. It verifies both input hashes before extraction.
+| Test setting | Shots classified | Accuracy on those shots |
+| --- | ---: | ---: |
+| Always predict | 1,775 | 59.9% |
+| Accept scores of 0.70 or higher | 957 | 73.6% |
 
-## Task and evaluation
+In the second setting, the model left 818 shots undecided. These results measure shot classification. They do not tell us how many swings the camera will catch during a full game.
 
-Inputs are pre-segmented strokes with known hitter, 2D COCO joint order, and x/y coordinates normalized to the player's bounding-box diagonal by the upstream preprocessing. The model receives only the hitter's shoulders, elbows, wrists, hips, knees and ankles. The match ID, file name, opponent, shuttle flight, prior shots, and label metadata are excluded from its features. The inference CLI accepts the original two-player arrays and selects the requested hitter.
+[Per-shot results and confusion matrix](artifacts/mobile_metrics.json) · [Laptop benchmarks, replay commands and dataset credits](EXPERIMENTS.md) · [Roadmap](ROADMAP.md)
 
-The split keeps all strokes from each match together. Players may appear in multiple matches. Each model competed against a linear ridge classifier. Selection among the ridge baseline and 25 MLP epochs used validation macro-F1. The reported test metrics use the exported NumPy weights. See artifacts/metrics.json for supports, class metrics, ordered confusion matrices, match IDs, exclusions, and validation comparisons.
+## Contributing
 
-Blank backhand annotations are treated as unmarked. The hand model predicts this convention; unmarked is not an independently verified forehand label. Unknown strokes and clips with under 60 percent usable frames are excluded. For hand training we additionally require an unambiguous match/set/rally/shot join and agreement on the stroke family. Detailed shot subtypes are merged in train.py.
+Use separate branches for app, model and data changes. Keep private recordings, reviews, signing keys and downloaded weights out of Git. For the existing development Mac, see [local setup](LOCAL_SETUP.md).
 
-## Scope
+The [first video experiment](research/README.md) compared pose, video and both together on one recording. We need independent matches before changing the phone model.
 
-These are offline classification baselines. Continuous rally event detection, phone-camera generalization, doubles, and technique coaching need separate evaluation. This benchmark provides the contact-centered clip and which player hit. It does not measure how often a system would detect non-strokes or miss a stroke in full-match footage.
-
-## Data credits
-
-- Wang et al., ShuttleSet, professional singles annotations: https://github.com/wywyWang/CoachAI-Projects/tree/main/ShuttleSet
-- BST skeleton release, ShuttleSet merged 30-frame dataset_npy: https://github.com/Va6lue/BST-Badminton-Stroke-type-Transformer
-- Match-indexed annotation archive distributed by Adapted-HitNet: https://github.com/raneeng/Adapted-HitNet/tree/936c2f84c5f285803ae494084d06110ebad54623/data_prep/shuttleset
-
-The model package contains the training and inference code, learned weights and evaluation, with links and checksums for source data.
-
-### First full-rally hit-count check
-
-On the [Talasila–Roy clip](https://www.youtube.com/shorts/TjsOs5wmWfk), the reviewer counted 11 near-side contacts and confirmed that each appeared once in the candidate replay. The detector produced 11 candidates, with zero misses and zero false alarms on this clip. This check covers hit detection only. Stroke labels and exact contact frames were not reviewed.
-
-### Near-side events in offline replay
-
-Run replay.py with --tracknet and a fixed rear-court camera. The overlay estimates
-rally hits separately from possible serves and pickups. A hit may still have
-an unknown stroke type. A conflicting serve prediction goes to Review and
-does not increment Hits. Event times are relative to the input clip.
-
-The new rules use body position and shuttle flight. They can miss racket-only
-scoops or confuse returning the shuttle between points with a serve. A gap
-in tracking can also hide incoming flight. These are candidates for review.
-Run python3 -m unittest test_events for synthetic regression checks.
-
-### Comparing near-side detection rules
-
-The default replay combines wrist motion and surrounding flight, near-wrist
-trajectory reversals and strict contacts. Detections within 0.8 seconds may
-be merged, favouring contacts with stronger evidence. This can hide fast
-exchanges. Pass --baseline for strict contacts only. Each shuttle replay
-also exports an events CSV including merged proposals.
-
-For the reviewed 2–5 minute cut, use --offset 120 --save-tracks tracks.npz
---review Rally-Lens-Events-Labels.csv in addition to --tracknet MODEL.onnx.
-Then run python3 benchmark.py tracks.npz Rally-Lens-Events-Labels.csv.
-The comparison uses one-to-one matching within 0.4 seconds. These windows
-were selected around candidates and used for development, so scores cannot
-estimate match-wide accuracy.
-
-### Stroke estimates in the replay
-
-Install numpy, opencv-python, mediapipe and onnxruntime and make ffmpeg available.
-Supply a MediaPipe pose landmarker task and a compatible 32-channel TrackNetV3 ONNX model.
-
-    python3 replay.py clip.mp4 pose.task replay.mp4 --tracknet tracknet3_fp32.onnx
-
-The overlay and replay.events.csv include tentative stroke types and backhand
-flags for counted hits only. A majority vote over nearby pose windows estimates
-stroke type. Low-contact flight conflicts and serve votes can yield Unknown.
-The backhand flag requires agreement across all usable windows. The training
-data's unmarked class does not establish a forehand. These estimates need
-independent stroke labels before they can be scored on continuous footage.
-
-When the three initial votes split, a second pass samples seven distinct
-centers and requires four matching votes across at least five valid windows.
-Serve conflicts and low-contact vetoes cannot be overridden by this vote.
-Overhead is a broad motion estimate based on wrist and elbow elevation.
-It does not establish a smash, clear or drop. A question mark in the replay
-indicates an estimate. No new weights are trained by the replay.
-
-### Overhead specialist
-
-Run python3 train_overhead.py after fetching data. The specialist uses the
-original match splits restricted to labelled clears, drops and smashes.
-It selected MLP epoch 9 on validation data and scored 69.4% accuracy and
-0.690 macro F1 across 983 test clips. This evaluation assumes a known
-overhead family and a segmented clip. Replay accuracy is unmeasured.
-
-For unresolved overhead motions, replay centers pose inference on the highest
-visible raised wrist near the swing. It requires two matching votes and a
-consistent projected flight direction. Split decisions carry a Possible prefix.
-Image-plane direction depends on camera angle. The CSV reports wrist height
-above shoulder and relative wrist acceleration in projected torso lengths
-and torso lengths per second squared. These are diagnostic proxies only.
-Acceleration is sensitive to landmark noise and does not determine shot type.
-BH means possible backhand. The original event timestamp stays unchanged.
-
-### Motion ensemble (v9)
-
-Run the following after training the overhead specialist.
-
-    python3 train_motion.py
-    python3 compare_motion.py
-
-The second network adds shoulder-relative wrist velocity, acceleration,
-reach and elbow extension across 12 resampled poses. Motion is in normalized
-clip time. These features do not estimate physical racket speed. The pose
-archive lacks continuous shuttle tracks, so the flight check remains a
-separate replay step.
-
-Validation macro F1 selected a 75% original / 25% motion probability blend
-from five weights. On the same 983 segmented test shots across held-out
-matches, accuracy was 69.38% for the original model, 66.63% for motion
-alone and 71.52% for the blend (macro F1 0.7113). These results reuse
-the v8 test split. They do not measure continuous-video detection.
-
-## Phone browser practice and review
-
-Open mobile/index.html in a modern browser and select the original clip and
-matching replay .events.csv. Use the original clip time base, not a slowed
-replay. The page reads the simple unquoted CSV emitted by replay.py.
-Select events for short half-speed playback. Export corrections before closing
-or switching clips. Completed timer sessions use local browser storage
-when available. Clearing browser data can remove them.
-
-Practice runs a timer with preset spoken reminders at the start of rest
-intervals. It does not infer rally breaks or listen to the microphone.
-Speech uses the browser's current system output and can play aloud.
-Backgrounding the page pauses the drill. Keep voice disabled if private
-audio routing is required.
-
-Run node mobile/test.js for logic tests. To bundle an offline review page
-with private media, run the following and keep the output outside Git.
-
-    python3 mobile/pack.py clip.mp4 replay.events.csv ../session.html
-
-## Android app
-
-See [Android setup and contributor handoff](android/README.md) for the installable phone build.
+[Review shuttle flight, train a temporal model and test the Android preview](research/FLIGHT.md)

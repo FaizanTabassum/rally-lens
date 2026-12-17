@@ -1,0 +1,147 @@
+const assert=require('node:assert/strict')
+const Lock=require('./assets/target'),Detector=require('./assets/motion')
+function player(x,wx=0,wy=0,left=false){
+  const p=Array.from({length:33},()=>({x,y:.5,visibility:1}))
+  p[11].x-=.08;p[12].x+=.08
+  p[23].y=p[24].y=.7
+  p[left?15:16]={x:x+wx*.16,y:.5+wy*.16,visibility:1}
+  return p
+}
+const l=new Lock(),a=player(.3),b=player(.7),c=player(1.1),d=player(1.5)
+assert.equal(l.update([a,b,c,d],0,1),undefined)
+assert(l.select(.3,.6))
+assert.equal(l.update([d,c,b,a],.1,1),a)
+assert.equal(l.update([b],.2,1),undefined)
+assert.equal(l.update([b,a],.3,1),a)
+assert.equal(l.update([a,player(.35)],.4,1),undefined)
+assert(l.lost)
+assert.equal(l.update([b],.5,1),undefined)
+assert(l.select(.7,.6))
+assert.equal(l.update([b],1.3,1),undefined)
+for(const left of [false,true]){
+ const det=new Detector()
+ const step=(t,x,y)=>{
+   const p=player(.5,left?-x:x,y,left)
+   p[left?13:14].visibility=.1
+   return det.update(t,p,left?'left':'right',1)
+ }
+ step(0,0,-1)
+ assert.equal(step(.15,0,.1),'Smash attempts')
+ assert.equal(step(.25,0,-1),undefined)
+ step(.55,-.65,0)
+ assert.equal(step(.72,.65,0),'Backhands')
+ step(1.1,0,0)
+ assert.equal(step(1.31,1.2,0),'Other swings')
+ step(1.9,0,-1)
+ assert.equal(step(2.5,0,.1),undefined)
+}
+console.log('Lock and repeated swing tests passed')
+const {Match,summarize}=require('./assets/report')
+const game=new Match(20)
+game.frame(20,true,'Smash attempts')
+game.frame(20.2,false,'Other swings')
+game.frame(30,true,'Backhands')
+game.frame(30.2,true,'Other swings')
+game.frame(40,true,'Backhands')
+const result=JSON.parse(JSON.stringify(game.finish(40)))
+assert.deepEqual(summarize(result).bins,[[1,0,0],[0,2,1]])
+assert.equal(summarize(result).peak,3)
+assert.deepEqual(Object.values(game.counts),[1,2,1])
+assert(result.tracked<1)
+assert.equal(summarize(new Match(0).finish(0)).peak,0)
+assert.equal(summarize(game.finish(7220)).bins.length,18)
+console.log('Match timing, lost lock, interval boundaries, history data and empty report passed')
+// Load the WebView scripts together, then reopen with only persisted data.
+const fs=require('node:fs'),vm=require('node:vm'),storage=new Map()
+function boot(){
+  const nodes={}
+  const node=id=>nodes[id]??={style:{},getContext:()=>({clearRect(){}}),pause(){},load(){},
+    removeAttribute(){},replaceChildren(...children){this.children=children}}
+  const env=vm.createContext({window:{},document:{getElementById:node,querySelector:s=>node(s.replace(/^#/,''))},
+    Option:class{},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
+    performance:{now:()=>20000},cancelAnimationFrame(){}})
+  const html=fs.readFileSync(__dirname+'/assets/camera.html','utf8')
+  for(const [,src] of html.matchAll(/<script src="([^"]+)"/g)){
+    vm.runInContext(src==='weights.js'?'window.strokeWeights='+fs.readFileSync(__dirname+'/../artifacts/mobile.json','utf8'):fs.readFileSync(__dirname+'/assets/'+src,'utf8'),env)
+  }
+  return {nodes,env}
+}
+const first=boot()
+vm.runInContext("match=new Match(0);match.frame(1,true,'Backhands');stopPractice()",first.env)
+assert.match(first.nodes.metrics.innerHTML,/Swings<\/small><strong>1</)
+const next=boot()
+next.nodes.historyBtn.onclick()
+assert.equal(next.nodes.bars.innerHTML,first.nodes.bars.innerHTML)
+assert.equal(next.nodes.metrics.innerHTML,first.nodes.metrics.innerHTML)
+for(let i=0;i<11;i++)next.env.window.saveMatch(new Match(0).finish(40))
+assert.equal(next.nodes.picker.children.length,10)
+console.log('WebView script integration, report reload and history cap passed')
+vm.runInContext('live(true)',next.env)
+assert(next.nodes.home.hidden && next.nodes.video.hidden && !next.nodes.live.hidden)
+vm.runInContext('stopPractice()',next.env)
+assert(!next.nodes.home.hidden && next.nodes.live.hidden)
+const ReplayBuffer=require('./assets/replay')
+const buffer=new ReplayBuffer(['Smash attempts','Serves'])
+for(let i=0;i<=50;i++){
+  buffer.frame({t:i/10})
+  if(i===15)buffer.mark(1.5,1.5,['Backhands'])
+  if(i===30)buffer.mark(3,3,['Smash attempts','Drops'])
+  if(i===37)buffer.mark(3.7,3.7,['Other swings','Serves'])
+}
+assert.equal(buffer.take(4.49).length,0)
+const [smash]=buffer.take(4.5)
+assert.equal(smash.label,'Smash attempts')
+assert.equal(smash.frames[0].t,1)
+assert.equal(smash.frames.at(-1).t,4.5)
+const [serve]=buffer.take(Infinity)
+assert.equal(serve.label,'Serves')
+assert.equal(serve.frames.at(-1).t,5)
+const all=new ReplayBuffer(['All swings'])
+all.mark(1,1,['Other swings'])
+assert.equal(all.take(Infinity).length,1)
+assert.equal(buffer.pending.length,0)
+const actions=new Detector()
+actions.update(0,player(.5,0,1),'right',1)
+actions.update(.15,player(.5,1.1,.7),'right',1)
+assert(actions.candidates.includes('Serves'))
+actions.update(.8,player(.5,0,-1),'right',1)
+actions.update(.98,player(.5,0,.15),'right',1)
+assert(actions.candidates.includes('Drops'))
+console.log('Replay filters, overlap, pre-roll, early finish and movement candidates passed')
+const Net=require('./assets/classify')
+const net=new Net(require('../artifacts/mobile.json'))
+for(let i=0;i<=10;i++)net.observe(i/10,player(.4+i/100),1)
+const seq=net.sequence(.5)
+assert.equal(seq.length,12)
+assert.equal(seq[0].length,24)
+assert(seq.flat().every(Number.isFinite))
+const result9={gap:1}
+net.waiting.push({t:.5,result:result9})
+net.predict=()=>({shot:'long serve'})
+net.step(1)
+assert.equal(result9.shot,'unsure')
+net.clear()
+assert.equal(net.sequence(.5),undefined)
+console.log('Skeleton extraction and rapid exchange serve suppression passed')
+// A compact waist-height release needs a stable stance and a rally break.
+for(const moving of [true,false]){
+ const service=new Detector()
+ for(let i=0;i<=4;i++)service.update(i/15,player(moving ? .22 : .5,0,1.32),'right',1)
+ const signal=service.update(5/15,player(.5,0,.78),'right',1)
+ assert.equal(signal,moving?undefined:'Other swings')
+ assert.equal(service.candidates.includes('Serves'),!moving)
+}
+const loadUp=new Detector()
+loadUp.update(0,player(.5,0,1),'right',1)
+assert.equal(loadUp.update(.22,player(.5,0,-.15),'right',1),undefined)
+loadUp.update(.29,player(.5,.8,-.8),'right',1)
+assert(loadUp.candidates.includes('Smash attempts'))
+assert(!loadUp.candidates.includes('Serves'))
+console.log('Compact serve and overhead preparation tests passed')
+
+vm.runInContext('net.waiting.push({t:1,result:{}});lock.target={t:1};pauseTracking(1.08)',next.env)
+assert.equal(vm.runInContext('net.waiting.length',next.env),1)
+vm.runInContext('pauseTracking(1.3)',next.env)
+assert.equal(vm.runInContext('net.waiting.length',next.env),0)
+vm.runInContext('net.waiting.push({t:2,result:{}});lock.clear();pauseTracking(2.01)',next.env)
+assert.equal(vm.runInContext('net.waiting.length',next.env),0)

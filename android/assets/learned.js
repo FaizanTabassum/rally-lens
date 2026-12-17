@@ -1,0 +1,1 @@
+window.rallyModel=null
