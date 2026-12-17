@@ -78,7 +78,7 @@ def train(parts, out, seed=41, jitter=.45, epochs=40, width=96, motion=None):
     mean, scale = x.mean((0, 1)), x.std((0, 1)).clamp_min(.01)
     y, vy = [torch.from_numpy(np.searchsorted(labels, a)) for a in (y, vy)]
     v = ((v - mean) / scale).clamp(-6, 6)
-    net = nn.Sequential(Block(24, width, .15), Block(width, width, .2),
+    net = nn.Sequential(Block(x.shape[2], width, .15), Block(width, width, .2),
                         Block(width, width, .3), nn.Flatten(), nn.Linear(6 * width, len(labels)))
     params = list(net.parameters())
     if motion is not None:
@@ -87,7 +87,7 @@ def train(parts, out, seed=41, jitter=.45, epochs=40, width=96, motion=None):
             raise ValueError('Expected finite, unlabelled 12-frame pose windows')
         motion = ((motion - mean) / scale).clamp(-6, 6)
         encoder = net[:-1]
-        decoder = nn.Linear(6 * width, 12 * 24)
+        decoder = nn.Linear(6 * width, 12 * x.shape[2])
         params.extend(decoder.parameters())
     optimizer = torch.optim.AdamW(params, lr=.003)
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, epochs, eta_min=.00015)
@@ -113,7 +113,7 @@ def train(parts, out, seed=41, jitter=.45, epochs=40, width=96, motion=None):
                 latent = encoder(target.masked_fill(hidden, 0))
                 restored = decoder(latent).reshape_as(target)
                 error = (restored - target).square().masked_fill(~hidden, 0)
-                objective = objective + .15 * error.sum() / (len(target) * 3 * 24)
+                objective = objective + .15 * error.sum() / (len(target) * 3 * x.shape[2])
                 encoder.train()
             objective.backward()
             optimizer.step()

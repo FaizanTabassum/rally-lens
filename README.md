@@ -11,6 +11,8 @@ Start the phone and watch separately. Watch recordings transfer to the phone aft
 | --- | --- |
 | Use the camera and review highlights | [Phone setup](android/README.md) |
 | Record wrist motion and export a CSV | [Paired phone and watch build](wear/README.md) |
+| Track the shuttle, check serves and review stroke suggestions | [Desktop auto-labeling](research/AUTO_LABEL.md) |
+| Track the shuttle, check serves and review stroke suggestions | [Desktop auto-labeling](research/AUTO_LABEL.md) |
 | Review video on a laptop | [Training room](trainer/README.md) |
 | Label clips with friends | [Team review](team-review/README.md) |
 | Train with phone corrections | [Personal training](MOBILE_TRAINING.md) |

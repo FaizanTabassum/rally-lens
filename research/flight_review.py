@@ -211,31 +211,51 @@ def report(video, out):
     src = quote(os.path.relpath(video.resolve(), out.resolve()))
     decisions = {r['t']:r['shot'] for r in prior if r.get('player')==player and r.get('source')==video.stem and r.get('shot')}
     warnings = {}
-    if summary['navy']:
+    tracked = 'sample_rate' in summary
+    if tracked or summary['navy']:
         for row in rows:
             i = row['frame']
-            warning = identity_warning(cv2.imread(str(out/f'{i}.jpg')),np.load(out/f'{i}.npy'))
+            warning = row.get('identity_warning')
+            if warning is None and summary['navy']:
+                warning = identity_warning(cv2.imread(str(out/f'{i}.jpg')),np.load(out/f'{i}.npy'))
             if warning:
                 warnings[i] = warning
     (out/'identity-warnings.json').write_text(json.dumps(warnings,indent=2))
     options = ''.join(f'<option value="{escape(k)}">{escape(k)} ({v})</option>'
                       for k,v in sorted(summary['suggestions'].items()))
+    unit = 'Sample' if tracked else 'Frame'
+    detail = extra = ''
+    offset = 0
+    playback_rate = summary['fps']
+    if tracked:
+        extra = '<option value="serves">All serve suggestions</option><option value="racket">Racket matched</option><option value="draft">Drafts</option><option value="suggested">Shot suggested</option>'
+        detail = f"""<p>From {summary['start']:.1f} s for {summary['seconds']:.1f} s · {summary['sample_rate']:.2f} samples/s ·
+        {summary['observed']:,} tracked · {summary['interpolated']:,} interpolated · {summary['rackets']} racket matches · {summary['drafts']} drafts</p>
+        <p>Magenta shows a matched racket. Timing offsets are relative to contact. A color-based contact can appear during a gap in the main shuttle track.
+        Review the hitter and flight before accepting a shot. Only your selections go into the export.</p>
+        <p><a href="shuttle.csv">Shuttle track</a> · <a href="auto-labels.json">Machine labels</a></p>"""
+        if (out/'preview.mp4').exists():
+            detail += f'<p>Showing the annotated sample. <a href="{src}">Open original recording</a></p>'
+            src='preview.mp4'
+            offset=summary['start']
+            playback_rate=summary['sample_rate']
     page = [f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Rally Lens · Flight review</title><style>{(assets/'style.css').read_text()}
     header{{position:sticky;top:0;background:#0d2029;padding:5px 0;z-index:1}}
+    a{{color:#91f4cc}} .flag{{color:#ffd25c}}
     video{{width:100%;max-height:35vh;background:black}}button,select{{font-size:14px;padding:8px}}
     h1{{font-size:30px;margin:10px 0}}p{{line-height:1.5}}.hint{{color:#91f4cc}}
     #filter{{display:inline;width:auto}}#mark{{color:#ffd25c}}article{{scroll-margin-top:48vh}}
     </style><body data-download="visual-review.json">
-    <h1>Rally Lens · Flight review</h1><p>{escape(video.stem)} · {player} · {summary['frames']:,} frames · {len(rows)} proposals</p>
+    <h1>Rally Lens · Flight review</h1><p>{escape(video.stem)} · {player} · {summary['frames']:,} {unit.lower()}s · {len(rows)} proposals</p>{detail}
     <p>{len(warnings)} player checks · Separate visual labels appear first. Possible strokes are unverified.</p>
-    <p>Blue dots show the approach, yellow dots the exit. White marks the estimated contact.
+    <p>Blue shows the approach, yellow the exit. White marks the estimated contact.
     Green marks the tracked player when visible. Check the hitter before labeling.
     Pose scores describe the model alone. All suggestions need review.</p>
     <header><video id="film" muted controls playsinline preload="metadata" src="{src}"></video>
     <div><button id="prev">−1 frame</button><button id="next">+1 frame</button>
     <button id="slow">Replay ¼×</button> <span id="mark"></span>
-    <select id="filter" aria-label="Filter shot"><option value="">All proposals</option><option value="identity">Check player</option><option value="pending">Needs a label</option><option value="excluded">Reviewed no hit</option>{options}</select></div></header>"""]
+    <select id="filter" aria-label="Filter shot"><option value="">All proposals</option><option value="identity">Check player</option><option value="pending">Needs a label</option><option value="excluded">Reviewed no hit</option>{extra}{options}</select></div></header>"""]
     for row in rows:
         t = row['t']
         stroke = escape(row['stroke'])
@@ -244,18 +264,36 @@ def report(video, out):
         warning = warnings.get(row['frame'])
         title = 'Reviewed · '+escape(decision) if decision else ('Check player' if warning else stroke)
         hint = ('Check player · '+warning) if warning else f"{row['flight']} · pose estimate {pose} {row['pose_score']:.0%}"
-        page.append(f"""<article data-time="{t}" data-stroke="{stroke}" data-check="{int(bool(warning))}">
+        auto = row.get('automatic',{})
+        racket = row.get('racket')
+        shot, variation = escape(auto.get('shot','')),escape(auto.get('variation',''))
+        machine = ''
+        if tracked:
+            rinfo = (f"Racket at {racket['delta_ms']:+d} ms · detector score {racket['score']:.0%}"
+                     if racket else 'No matched racket')
+            label = ' · '.join(filter(None,[shot,variation])) or ('Check hitter before assigning a shot' if warning else 'No automatic shot')
+            action = '<button type="button" class="accept">Use suggestion</button>' if shot and not warning else ''
+            issues = ' · '.join(map(escape,auto.get('reasons',[])))
+            release = escape(row.get('release_evidence',''))
+            if release:rinfo += ' · Release evidence from '+release
+            if row.get('stroke_evidence') and not warning:
+                rinfo += ' · '+escape(row['stroke_evidence'])
+            if row.get('server_recovered'):rinfo += ' · Player found in a tighter crop'
+            machine = f"""<p>{escape(auto.get('status','review')).title()} · {label} {action}</p>
+            <p>{rinfo} · {escape(row['source'])} · {row['exit_speed_px_s']} px/s in the 360p view</p>
+            <p class="flag">{issues}</p>"""
+        page.append(f"""<article id="s{row['frame']}" data-auto="{shot}" data-variation="{variation}" data-status="{escape(auto.get('status',''))}" data-racket="{int(bool(racket))}" data-time="{t}" data-stroke="{stroke}" data-check="{int(bool(warning))}">
         <h2>{int(t//60):02}:{t%60:06.3f} · {title} <button onclick="cue({t})">View contact</button></h2>
-        <img loading="lazy" alt="Frame {row['frame']} with shuttle trajectory" src="{row['frame']}.jpg">
-        <p class="hint">Frame {row['frame']} · {hint} · {row['visibility']:.0%} pose coverage</p></article>""")
+        <img loading="lazy" alt="{unit} {row['frame']} with shuttle trajectory" src="{row['frame']}.jpg">
+        <p class="hint">{unit} {row['frame']} · {hint} · {row['visibility']:.0%} pose coverage</p>{machine}</article>""")
     page.append("""<footer><span id="count"></span> <button id="save">Export reviewed labels</button>
     <details><summary>Copy JSON</summary><textarea readonly></textarea></details></footer>""")
-    page.append(f'<script>const [shots,prior,source,player]={values};const fps={summary["fps"]};')
+    page.append(f'<script>const [shots,prior,source,player]={values};const fps={playback_rate},offset={offset};')
     page.append((assets/'fields.js').read_text())
     page.append("""
     const film=document.querySelector('#film'),filter=document.querySelector('#filter')
     let contact=0,stopAt=Infinity
-    function cue(t){contact=t;film.pause();stopAt=Infinity;film.currentTime=t+.2/fps}
+    function cue(t){contact=t-offset;film.pause();stopAt=Infinity;film.playbackRate=1;film.currentTime=contact+.2/fps}
     function step(d){film.pause();stopAt=Infinity;film.currentTime=Math.max(0,film.currentTime+d/fps)}
     document.querySelector('#prev').onclick=()=>step(-1)
     document.querySelector('#next').onclick=()=>step(1)
@@ -264,16 +302,23 @@ def report(video, out):
     }
     film.ontimeupdate=()=>{
       if(film.currentTime>=stopAt){film.pause();stopAt=Infinity}
-      document.querySelector('#mark').textContent=film.currentTime.toFixed(3)+' s'
+      document.querySelector('#mark').textContent=(film.currentTime+offset).toFixed(3)+' s'
     }
     filter.onchange=()=>{
       for(const c of cards){
         const choice=c.querySelector('[name="shot"]').value
-        c.hidden=filter.value==='identity'?c.dataset.check!=='1':filter.value==='pending'?!!choice:filter.value==='excluded'?choice!=='No hit':
+        c.hidden=filter.value==='serves'?c.dataset.auto!=='Serve':filter.value==='racket'?c.dataset.racket!=='1':filter.value==='draft'?c.dataset.status!=='draft':
+          filter.value==='suggested'?!c.dataset.auto:filter.value==='identity'?c.dataset.check!=='1':filter.value==='pending'?!!choice:filter.value==='excluded'?choice!=='No hit':
           !!filter.value&&c.dataset.stroke!==filter.value
       }
     }
-    if(cards.length)cue(Number(cards[0].dataset.time))
+    function openContact(){
+      const card=document.getElementById(location.hash.slice(1))
+      const active=cards.includes(card)?card:cards[0]
+      if(active)cue(Number(active.dataset.time))
+    }
+    openContact()
+    window.addEventListener('hashchange',openContact)
     </script></body>""")
     (out/'review.html').write_text('\n'.join(page))
 

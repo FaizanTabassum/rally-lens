@@ -27,7 +27,7 @@ def shirt_coverage(mask, torso, size):
     return float(mask[max(0,y-r):y+r,max(0,x-r):x+r].mean())
 
 
-def target(frame, model, previous, navy):
+def target(frame, model, previous, navy, contact=None):
     h,w = frame.shape[:2]
     left,right = 0,w
     if navy:
@@ -68,6 +68,20 @@ def target(frame, model, previous, navy):
             if np.linalg.norm(p[23:25,:2].mean(0)-last) > .16*h:
                 continue
         people.append(p)
+    if contact is not None and previous is None:
+        # At a new contact the nearer doubles partner may be waiting.
+        ranked=[]
+        for person in people:
+            if near_player([person],None,h) is None:
+                continue
+            size=np.linalg.norm(person[11:13,:2].mean(0)-person[23:25,:2].mean(0))
+            distances=[np.linalg.norm(w[:2]-contact) for w in person[15:17] if w[2]>.4]
+            if distances and size>.045*h:
+                ranked.append((min(distances)/size,person))
+        ranked.sort(key=lambda r:r[0])
+        if not ranked or ranked[0][0]>2.25 or (len(ranked)>1 and ranked[1][0]-ranked[0][0]<.18):
+            return None
+        return ranked[0][1]
     return near_player(people,previous,h)
 
 

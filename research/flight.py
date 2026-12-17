@@ -24,7 +24,7 @@ def identity(path):
     return f'{stat.st_size}:{stat.st_mtime_ns}'
 
 
-def trajectories(points, fps):
+def trajectories(points, fps, *, min_distance=25):
     """Link points by direction and speed, allowing short gaps and drag."""
 
     if not len(points):
@@ -44,7 +44,7 @@ def trajectories(points, fps):
     def accepted(line):
         a, b = line[0], line[-1]
         return (len(line) >= max(5, round(.1 * fps)) and
-                hypot(b[1]-a[1], b[2]-a[2]) >= 25 and len(line) >= .45*(b[0]-a[0]))
+                hypot(b[1]-a[1], b[2]-a[2]) >= min_distance and len(line) >= .45*(b[0]-a[0]))
     for frame, group in groupby(moving, key=lambda p: int(p[0])):
         options = [(frame, float(x), float(y)) for _, x, y, *_ in group]
         keep = []
@@ -122,7 +122,7 @@ def turns(lines, fps):
     return sorted(kept, key=lambda row: row['frame'])
 
 
-def classify_turn(event, poses, center, rate, model):
+def classify_turn(event, poses, center, rate, model, *, sparse=False):
     """Fuse projected flight with pose votes. Returns review hints, never training labels."""
     from predict import pose_windows, logits
 
@@ -147,7 +147,12 @@ def classify_turn(event, poses, center, rate, model):
     distance, height, wrist, scale = min(reach)
     vectors = pose_windows(poses, center, rate)
     if len(vectors) < 2:
-        return None
+        if not sparse:
+            return None
+        motion = 'descending' if event['dy'] > .4*scale else 'rising' if event['dy'] < -.4*scale else 'flat'
+        return dict(stroke='uncertain', flight=motion, wrist_distance=round(distance,2), wrist_above_shoulder=round(wrist,2),
+                    timing_votes=0, windows=len(vectors), contact_above_shoulder=round(height,2),
+                    pose='unavailable', pose_score=0., alternatives={})
     x = np.stack(vectors)[:,:288].reshape(-1,24,12).transpose(0,2,1)
     scores = logits(model, x)
     exp = np.exp(scores - scores.max(axis=1, keepdims=True))
@@ -178,6 +183,7 @@ def classify_turn(event, poses, center, rate, model):
             label = 'possible lift'
     elif top not in ('smash','drop','clear','lift') and not top.endswith('serve') and prob[top] >= .7:
         label = 'possible ' + top
-    return dict(stroke=label, flight=motion, wrist_distance=round(distance,2),
+    return dict(stroke=label, flight=motion, wrist_distance=round(distance,2), wrist_above_shoulder=round(wrist,2),
+                timing_votes=int((scores.argmax(1)==p.argmax()).sum()), windows=len(scores),
                 contact_above_shoulder=round(height,2), pose=top, pose_score=round(float(prob[top]),3),
                 alternatives={k:round(float(prob[k]),3) for k in sorted(prob,key=prob.get,reverse=True)[:3]})

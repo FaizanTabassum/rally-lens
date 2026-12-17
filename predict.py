@@ -29,8 +29,24 @@ def forward(x,w,b,u,c):
     h=np.maximum(0,x@w+b)
     return h,h.reshape(len(x),-1)@u+c
 
+def stroke_motion(x):
+    """Add arm geometry and two-frame motion to hip-centred poses."""
+    shoulders, elbows, wrists = x[:,:,:4], x[:,:,4:8], x[:,:,8:12]
+    reach = wrists - shoulders
+    delta = np.gradient(x[:,:,:12], axis=1)
+    def lengths(a):
+        return np.hypot(a[:,:,::2], a[:,:,1::2])
+    return np.concatenate([x, elbows-shoulders, wrists-elbows, reach,
+                           lengths(reach), delta, lengths(delta[:,:,8:])], axis=2)
+
+
 def logits(model,x):
     """Match StrokeNet.predict, including folded temporal layers on the phone."""
+    if model['kind']=='strokes':
+        votes = [logits(member, x) for member in model['models']]
+        return np.mean(votes, axis=0) + model['bias']
+    if model.get('motion'):
+        x = stroke_motion(x)
     a=np.clip((x-model['mean'])/model['scale'],-6,6)
     if model['kind']!='tcn':
         return forward(design(a,model['kind']),*map(np.asarray,model['params']))[1]

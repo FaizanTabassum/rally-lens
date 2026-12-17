@@ -64,7 +64,19 @@ for(const card of cards){
   field(panel,'notes',['Coaching notes'],values.notes)
  }
  render(row)
+ const accept=card.querySelector('.accept')
+ if(accept){
+  accept.disabled=!!shot.value
+  accept.onclick=()=>{
+   if(shot.value||!Object.hasOwn(shots,card.dataset.auto))return
+   shot.value=card.dataset.auto
+   render({variation:card.dataset.variation})
+   accept.disabled=true
+   update()
+  }
+ }
  shot.onchange=()=>{
+  if(accept)accept.disabled=!!shot.value
   const values=read(card)
   delete values.variation
   render(values)
