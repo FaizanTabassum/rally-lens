@@ -40,12 +40,33 @@ def stroke_motion(x):
                            lengths(reach), delta, lengths(delta[:,:,8:])], axis=2)
 
 
+def stroke_kinematics(x):
+    """Arm rotation, reach and footwork in torso units, independent of the crop."""
+    joints = x.reshape(*x.shape[:2], 6, 2, 2)
+    shoulder, elbow, wrist, hip, knee, ankle = joints.transpose(2, 0, 1, 3, 4)
+    span = np.linalg.norm((shoulder - hip).mean(axis=2), axis=-1)
+    scale = np.maximum(np.median(span, axis=1), .08)[:, None, None, None]
+    upper = (elbow - shoulder) / scale
+    fore = (wrist - elbow) / scale
+    reach = upper + fore
+    velocity = np.gradient(reach, axis=1)
+    def unit(vec):
+        return vec / np.maximum(np.linalg.norm(vec, axis=-1, keepdims=True), .12)
+    a, b = unit(upper), unit(fore)
+    angle = np.stack([(a * b).sum(-1), a[..., 0]*b[..., 1] - a[..., 1]*b[..., 0]], -1)
+    limb = [a, b, angle, reach, velocity, np.gradient(velocity, axis=1),
+            (ankle - knee) / scale, np.gradient(ankle / scale, axis=1)]
+    return np.concatenate([x] + [v.reshape(*x.shape[:2], -1) for v in limb], axis=2)
+
+
 def logits(model,x):
     """Match StrokeNet.predict, including folded temporal layers on the phone."""
     if model['kind']=='strokes':
         votes = [logits(member, x) for member in model['models']]
-        return np.mean(votes, axis=0) + model['bias']
-    if model.get('motion'):
+        return (np.average(votes, axis=0, weights=model.get('weights')) + model['bias']) / model.get('temperature', 1.)
+    if model.get('kinematics'):
+        x = stroke_kinematics(x)
+    elif model.get('motion'):
         x = stroke_motion(x)
     a=np.clip((x-model['mean'])/model['scale'],-6,6)
     if model['kind']!='tcn':
@@ -58,7 +79,12 @@ def logits(model,x):
             h=np.maximum(0,windows@np.asarray(w)+b)
         w,b=member[-1]
         votes.append(h.reshape(len(h),-1)@np.asarray(w)+b)
-    return np.mean(votes,axis=0)
+    scores = np.mean(votes,axis=0)
+    if 'families' in model:
+        # Sum subtype probabilities before averaging with the twelve-family models.
+        return np.stack([np.logaddexp.reduce(scores[:, group], axis=1)
+                         for group in model['families']], axis=1)
+    return scores
 
 
 def probabilities(features, path):
