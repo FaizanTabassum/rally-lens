@@ -150,7 +150,7 @@ aside{background:#0e1015;padding:13px;display:flex;flex-direction:column;gap:12p
 #tracking{color:#bcd6ff}
 #tracking:before,.stats span:not(:first-child):before{content:"";background:currentColor}
 #tracking.tracking{color:#65eac2}
-#tracking.paused{color:#ffb36b}
+#tracking.searching,#tracking.paused{color:#ffb36b}
 #elapsed{font-size:22px;color:white;margin-left:auto}
 .stats{display:grid;grid-template-columns:1fr auto;align-items:center;gap:7px;color:#c0c9d7;font-size:14px}
 .stats b{font-size:20px;color:white;text-align:right}
@@ -180,7 +180,7 @@ aside{background:#0e1015;padding:13px;display:flex;flex-direction:column;gap:12p
 .axis{display:flex;justify-content:space-between;color:var(--soft);font-size:13px;padding-top:5px}
 #mix{margin-top:10px}
 #peak{font-size:14px;margin:13px 0 0;color:var(--soft)}
-#shotSummary:not(:empty){font-size:15px;margin-top:18px;background:var(--surface);padding:16px;border-radius:20px}
+#movementSummary:not(:empty),#shotSummary:not(:empty){font-size:15px;margin-top:18px;background:var(--surface);padding:16px;border-radius:20px}
 #highlights{padding:20px 0}
 #clipFilters,.actions,.review,.clip,.alternatives{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
 #clipFilters{overflow-x:auto;flex-wrap:nowrap;padding:12px 0 4px}

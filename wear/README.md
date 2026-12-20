@@ -1,6 +1,6 @@
 # Rally Lens on Wear OS
 
-Use the paired 0.20 APKs. Both use dev.rallylens and must share a signing certificate.
+Use the paired 0.21 APKs. Both use dev.rallylens and must share a signing certificate.
 The standalone watch recorder requires both sensors. Wear the watch on the racket wrist.
 Tap the wrist selector, then Start match. The ongoing notification returns to the recorder.
 Tap **End match**, then **End and save** to finish the recording. **Keep playing**

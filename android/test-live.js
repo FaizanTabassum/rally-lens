@@ -255,6 +255,53 @@ assert(result.tracked<1)
 assert.equal(summarize(new Match(0).finish(0)).peak,0)
 assert.equal(summarize(game.finish(7220)).bins.length,18)
 console.log('Match timing, lost lock, interval boundaries, history data and empty report passed')
+
+// A diagonal overhead can land entirely between two decoded images. At a lower
+// sample rate the swing itself can also fire one frame before the elbow drops.
+for(const left of [false,true]){
+ const det=new Detector()
+ const step=(t,x,y)=>det.update(t,player(.5,left?-x:x,y,left),left?'left':'right',1)
+ step(0,-.3,-.7)
+ assert(step(.13,1.05,.26))
+ assert(det.candidates.includes('Smash attempts'))
+ det.reset()
+ step(0,-.7,-.85)
+ const early=step(.1,.87,-.19)
+ assert(early&&early!=='Smash attempts')
+ assert(!det.candidates.includes('Smash attempts'))
+ assert.equal(step(.2,.53,.71),undefined)
+ assert(det.followThrough)
+ const match=new Match(0)
+ match.frame(.1,true,early)
+ const r={index:0,shot:'unsure',recovery:{halfMs:480}}
+ match.results.push(r)
+ assert(!match.suggestSmash({...r}))
+ assert(match.suggestSmash(r))
+ assert(!match.suggestSmash(r))
+ assert.deepEqual(Object.values(match.counts),[1,0,0])
+ const saved=match.finish(2)
+ assert.deepEqual(saved.events,[[.1,0]])
+ assert.deepEqual(saved.shots,['possible smash'])
+ assert.deepEqual(saved.footwork,{wide:1,returned:1})
+ r.shot='clear'
+ assert.equal(match.estimate(r),'smash or clear?')
+ match.reviewFirst=true
+ assert.equal(match.estimate(r),'unsure')
+ det.reset()
+ step(0,-.7,-.85);step(.1,.87,-.19);det.reset(true);step(.2,.53,.71)
+ assert(!det.followThrough,'never combine strokes across an identity gap')
+}
+{
+ const match=new Match(0)
+ const r={shot:'unsure',serveMotion:true,gap:4,ranked:[{shot:'long serve',score:.54}]}
+ assert.equal(match.estimate(r),'possible serve')
+ assert.equal(match.estimate({...r,gap:1}),'unsure')
+ assert.equal(match.estimate({...r,serveMotion:false}),'unsure')
+ const det=new Detector()
+ det.update(0,player(.5,0,1),'right',1)
+ assert.equal(det.update(.08,player(.5,1.5,3.1),'right',1),undefined,'unreachable wrist during a crossing')
+}
+console.log('Early triggers, follow-through, shot uncertainty and recovery summaries passed')
 // Load the WebView scripts together, then reopen with only persisted data.
 const fs=require('node:fs'),vm=require('node:vm'),storage=new Map()
 function boot(){
@@ -450,6 +497,39 @@ assert.equal(vm.runInContext('net.waiting.length',next.env),0)
  assert(!lock.target,'lookalike teammate must not inherit the badge')
 }
 console.log('Stable numbers, re-entry, off-screen substitution and ambiguity passed')
+{
+ const lock=new Lock(),p=player(.5)
+ for(const k of [29,30,31,32])p[k].y=.89
+ const frame=(t,rgb,red)=>{
+   const data=new Uint8ClampedArray(100*100*4)
+   for(let i=0;i<10000;i++)data.set([...(red&&i>8100?[190,40,40]:rgb),255],4*i)
+   return lock.update([p],t,1,null,{data,width:100,height:100})
+ }
+ const light=[127,121,129],dark=[38,49,81]
+ frame(0,light,true)
+ assert(lock.select(.5,.6)&&lock.identity.footwear)
+ assert.equal(frame(.26,light,true),p,'a busy decoder does not force a new selection')
+ assert.equal(frame(.37,light,false),p,'brief occlusion at the feet')
+ lock.update([],1.2,1)
+ assert.equal(frame(1.3,dark,false),undefined)
+ assert.equal(frame(1.4,dark,true),undefined)
+ assert.equal(frame(1.5,dark,true),undefined)
+ assert.equal(frame(1.6,dark,true),p)
+ assert.equal(lock.target.number,1)
+ assert(!lock.follow(1280,720),'near players remain in the full frame')
+ const far=new Lock()
+ const small=player(.5)
+ small[23].y=small[24].y=.56
+ far.update([small],0,16/9)
+ assert(far.select(8/9,.53))
+ assert(far.follow(1280,720))
+ const at=far.area.left
+ assert(!far.follow(1280,720))
+ far.target.x+=.16
+ assert(far.follow(1280,720)&&far.area.left>at)
+ assert.equal(far.target.number,1)
+}
+console.log('Full-court footwear recovery and moving focus passed')
 
 // Exercise the worker script and the main thread in separate JS contexts.
 {
@@ -584,6 +664,9 @@ async function testImport(){
   assert(!media.paused && n.seekVideo.hidden && !n.videoProgress.hidden)
   n.seekVideo.value=12;n.seekVideo.oninput()
   assert.equal(media.currentTime,93)
+  assert.equal(n.videoSpeed.value,'auto')
+  for(let i=1;i<=8;i++){media.currentTime=93+.1*i;tick()}
+  assert.equal(media.playbackRate,.25)
   media.currentTime=94;tick()
   n.toggleVideo.onclick()
   assert(media.paused)
@@ -591,6 +674,7 @@ async function testImport(){
   tick()
   assert.equal(n.elapsed.textContent,'0:01')
   n.videoSpeed.value=1;n.videoSpeed.onchange();n.toggleVideo.onclick()
+  for(let i=1;i<=9;i++){media.currentTime=94+.12*i;tick()}
   assert.equal(media.playbackRate,1)
   win.practiceBackground()
   assert(media.paused && execute('!!match'))

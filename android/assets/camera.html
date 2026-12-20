@@ -173,7 +173,7 @@
       <input type="range" id="seekVideo" min="0" step="0.1" value="0" aria-label="Choose video start">
       <progress id="videoProgress" aria-label="Video progress" hidden></progress>
     </div>
-    <select id="videoSpeed" aria-label="Playback speed"><option value="0.25">0.25×</option><option value="0.5" selected>0.5×</option><option value="1">1×</option></select>
+    <select id="videoSpeed" aria-label="Playback speed"><option value="auto" selected>Auto</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1">1×</option></select>
   </div>
 </div>
 <aside><div class="liveHeader"><span id="tracking" role="status">Setup</span><span id="elapsed">0:00</span></div><output id="stats" class="stats"></output><p id="personal" hidden></p><button id="changePlayer" hidden>Change player</button><button id="stop">Cancel</button></aside></section>
@@ -194,7 +194,7 @@
 <section class="card"><h2>Movement estimates</h2><div id="mix"></div></section>
 </div>
 <small>Estimated movements from first lock to finish. Gaps in tracking can lower counts. <span id="saveNote"></span></small>
-<div id="shotSummary"></div><section id="highlights" hidden><h2>Shot review</h2><div id="clipFilters" role="group" aria-label="Filter replays"></div><p id="clipNote" role="status"></p>
+<div id="shotSummary"></div><div id="movementSummary"></div><section id="highlights" hidden><h2>Shot review</h2><div id="clipFilters" role="group" aria-label="Filter replays"></div><p id="clipNote" role="status"></p>
 <div id="screen" hidden><img id="still" alt="Replay">
 <div class="actions"><button id="prevFrame" aria-label="Previous frame">−1</button>
 <button id="jumpSwing" hidden>Go to swing</button><button id="pauseReplay">Pause</button><button id="nextFrame" aria-label="Next frame">+1</button>

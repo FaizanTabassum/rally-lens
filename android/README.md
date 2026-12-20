@@ -1,11 +1,11 @@
-# Rally Lens for Android 0.20
+# Rally Lens for Android 0.21
 
 ## Import a video
 
 1. On **Home**, tap **Import video**. Choose one recording in the Android file picker. For best compatibility, use an H.264 MP4 saved on the device.
 2. Choose the camera angle, racket hand and replay settings. Turn off **Save replays** for stats only. To review **Lift recovery**, use a steady rear view with the player’s feet visible and enable that replay filter.
 3. Tap **Open video**. The first frame is paused. Scrub to a rally or use **Play** and **Pause** to find a clear view of your player.
-4. Tap the player’s number. Analysis starts at 0.5×. You can pause or switch between 0.25×, 0.5× and 1×. Seeking locks after selection to avoid counting a rally twice. The player keeps the same number while out of frame. Counting resumes when the tracker can match them again. Use **Change player** to reset the selection manually.
+4. Tap the player’s number. **Auto** starts at 0.5× and slows to 0.25× if processed frames are too far apart. You can pause or switch between 0.25×, 0.5× and 1×. Seeking locks after selection to avoid counting a rally twice. The player keeps the same number while out of frame. Counting resumes when the tracker can match them again. Use **Change player** to reset the selection manually.
 5. Let the video finish or tap **End match** for a report. Match duration follows the recording from your first selection. Replay times refer to the original video so you can find each swing again.
 
 Keep the app open during analysis. Switching apps pauses playback. Open the app again and tap **Play** to continue. Slower speeds give the detector more time per frame on busy phones.
@@ -20,6 +20,24 @@ The picker gives Rally Lens access to the chosen file without requiring camera a
 4. Tap **End match** to see the report. Use **Matches** for your recent reports and seven days of activity from the last ten reports. Watch recordings stay separate.
 
 Use **Coach** to start a lift drill. The drill explicitly selects lift replays in setup. Before recording, get permission from everyone in view.
+
+## 0.21 import checks
+
+With the camera behind the court, **Smash attempts** includes overheads flagged during the swing or by the follow-through. An early trigger can change category without adding a second swing. If the stroke model and movement disagree, check the replay. For example, **smash or clear?** means the movement looked like a smash and the model suggested a clear. **Possible serve** requires a service motion after a break and a model vote for a serve. Review decisions take priority in the shot summary. The movement chart still describes the recorded motion.
+
+For a fixed rear view the report also shows how often you moved halfway back after wide swings with enough continuous tracking. This includes movements from any stroke. Staying wide can be appropriate in doubles. The lift drill still needs confirmed lifts.
+
+We ran the scripts packaged in both phone APKs on identical recorded pose and colour inputs for the first 92 seconds of one doubles video. The player was selected once near the start. Each rate used a separate pass of the pose detector. The four overheads were identified by inspecting the video, and this same footage guided development.
+
+| Samples per second | Frames with a pose, 0.20 → 0.21 | Longest gap, 0.20 → 0.21 | Overheads flagged, 0.20 → 0.21 |
+| --- | --- | --- | --- |
+| 10 | 632 → 757 of 915 | 4.9 → 2.5 s | 0 → 4 |
+| 15 | 618 → 1,107 of 1,373 | 11.3 → 2.5 s | 0 → 4 |
+| 24 | 1,285 → 1,843 of 2,197 | 6.1 → 2.5 s | 1 → 4 |
+
+Coverage measures how often the tracker returned a pose after the tap. It cannot establish that every pose belonged to the intended player. At 15 samples per second, 8 of the 14 detected movements remained unresolved. At 24 samples per second the model suggested clears for two of the four overheads.
+
+In a separate desktop replay of focused excerpts containing marked smashes, a motion flag fell within 200 ms of 5 of 8 practice marks and 1 of 7 tournament marks at 15 samples per second. The tournament excerpts also produced one unmatched smash flag. These checks used a moving focus crop without the wider search pass. They measure timing overlap. The selected player and shuttle contact still need verification. These are desktop checks on familiar recordings. Phone performance and reliability over full games remain unverified.
 
 ## 0.19 tracking checks
 
@@ -64,7 +82,7 @@ Tap the number on the player you want to follow. If a distant player has no numb
 
 The selected number stays reserved for the match. When tracking pauses, the timer keeps going and no new swings are counted. Wait for your number and the skeleton to return. Camera taps cannot accidentally switch players. **Change player** clears the selection and starts a new coaching group on the next tap. The match totals continue.
 
-For short gaps the tracker uses position and size, plus red shoes when detected in focus mode. After a longer absence it checks torso and shorts colours, size, competing players and visible shoe cues over three consecutive detections. If a focus crop stays empty the camera also checks the wider court. Selection data stays in memory and clears on a player change or when the match ends. Similar outfits, poor lighting or an obstructed player can still cause a missed return or a wrong match. Use **Change player** if that happens.
+For short gaps the tracker uses motion, size and clothing. Distinctive red footwear can also help separate similar shirts. The focus box follows a distant player during video imports. After a longer absence it checks torso and shorts colours, size, competing players and visible shoe cues over three consecutive detections. If a focus crop stays empty the camera also checks the wider court. Selection data stays in memory and clears on a player change or when the match ends. Similar outfits, poor lighting or an obstructed player can still cause a missed return or a wrong match. Use **Change player** if that happens.
 
 The existing pose classifier works on completed swing windows in a local worker. If the worker fails or takes too long, the camera thread completes the prediction before replay filtering or the match report. The video encoder in research is a separate desktop experiment.
 
@@ -130,7 +148,7 @@ Set `JAVA_HOME` to JDK 17 or later. Use Bash on macOS or Linux with zip availabl
     node mobile/test.js
     ./android/build-apk.sh
 
-The script uses `artifacts/mobile.json` by default. Set `RALLY_STROKES` to an absolute model path to override it. The published 0.20 test APKs use the same Phase 17 stroke model as 0.19. The optional V-JEPA experiment runs separately on a computer.
+The script uses `artifacts/mobile.json` by default. Set `RALLY_STROKES` to an absolute model path to override it. The published 0.21 test APKs use the same Phase 17 stroke model as 0.19. The optional V-JEPA experiment runs separately on a computer.
 
 The script verifies android/build/Rally-Lens.apk. It creates a local
 debug key on first use. Keep it private. Set RALLY_LENS_DEBUG_KEYSTORE

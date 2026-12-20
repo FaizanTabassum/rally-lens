@@ -2,16 +2,20 @@
 
 Rally Lens helps badminton players review a match. Import a recording or set a phone behind the court, tap the player to follow, then check the swing timeline and correct the replays. A Wear OS watch can record wrist motion during the same game.
 
-## Get Rally Lens for Android 0.20.0
+## Get Rally Lens for Android 0.21.0
 
 | Setup | Download |
 | --- | --- |
-| Phone only, including updates to Preview | [Preview APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.20.0/RallyLens-0.20-Preview.apk) |
-| Phone paired with a Wear OS watch | [Phone APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.20.0/RallyLens-0.20-Phone.apk) and [Watch APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.20.0/RallyLens-0.20-Watch.apk) |
+| Phone only, including updates to Preview | [Preview APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.21.0/RallyLens-0.21-Preview.apk) |
+| Phone paired with a Wear OS watch | [Phone APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.21.0/RallyLens-0.21-Phone.apk) and [Watch APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.21.0/RallyLens-0.21-Watch.apk) |
 
-These are signed debug builds for testing. Choose one row and update the same app you used previously to keep your local history. If signatures conflict, back up your data before uninstalling. [SHA-256 checksums](https://github.com/FaizanTabassum/rally-lens/blob/main/downloads/0.20.0/SHA256SUMS)
+These are signed debug builds for testing. Choose one row and update the same app you used previously to keep your local history. If signatures conflict, back up your data before uninstalling. [SHA-256 checksums](https://github.com/FaizanTabassum/rally-lens/blob/main/downloads/0.21.0/SHA256SUMS)
 
 **Import video** on Home lets you choose a saved match. Tap **Open video**, seek to the rally, then tap your player’s number. Or use **Set up match** for the live camera. Analysis runs on the phone. Rally Lens fetches pose detection assets online and keeps the video on your device.
+
+Leave playback on **Auto** for the first run. It starts at half speed and slows down if the phone is skipping too much of each swing. The selected number stays reserved when the tracker loses sight of you. **Searching** means the video is still playing and counting has paused.
+
+Check **Smashes** under **Shot review** for overhead attempts. A jump or fast downswing can also be a clear, drop or missed contact. The app flags these for review. [See the 0.21 test results and limitations](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/android/README.md#021-import-checks).
 
 ## Watch the tracker
 
@@ -32,11 +36,11 @@ Watch the player in red shoes lift the shuttle, then move forward for a push. Mi
 
 *Half-speed practice footage processed with the Android detector in a desktop simulation. Shot names were added by hand. Faces are blurred and audio is removed.*
 
-**Android 0.20** opens on a dashboard with your latest match. Choose **Matches** for the last seven days of activity or **Coach** for [lift recovery coaching](android/README.md). Use a fixed rear camera, select **Lift recovery** and confirm three lifts from one player selection. Review how your stance changed and where you moved after each lift. The app suggests a six-feed drill to practise the next shot. The focus box also has an optional white shuttle trail.
+**Android 0.21** opens on a dashboard with your latest match. Choose **Matches** for the last seven days of activity or **Coach** for [lift recovery coaching](android/README.md). Use a fixed rear camera, select **Lift recovery** and confirm three lifts from one player selection. Review how your stance changed and where you moved after each lift. The app suggests a six-feed drill to practise the next shot. The focus box also has an optional white shuttle trail.
 
 ## Try the apps
 
-**Paired build · Android and Wear OS 0.20**
+**Paired build · Android and Wear OS 0.21**
 Start the phone and watch separately. Watch recordings transfer to the phone after play. The app still needs live testing for doubles, wrist timing and shot accuracy.
 
 | Goal | Where to start |

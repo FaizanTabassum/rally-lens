@@ -47,7 +47,21 @@ function playbackState(){
   if(match&&video.paused)tracking('Paused')
 }
 toggle.onclick=()=>{if(video.paused)playVideo();else video.pause()}
-$('#videoSpeed').onchange=()=>{if(url)video.playbackRate=Number($('#videoSpeed').value)}
+const speed=$('#videoSpeed')
+let intervals=0,span=0
+speed.onchange=()=>{
+  intervals=span=0
+  if(url)video.playbackRate=speed.value==='auto' ? .5 : Number(speed.value)
+}
+// Measure the source time that elapsed during inference. Slow down before
+// a busy phone starts skipping the entire racket motion between samples.
+function pace(dt){
+  if(speed.value!=='auto'||!match||video.paused||!(dt>0&&dt<1))return
+  span+=dt
+  if(++intervals<8)return
+  if(span/intervals>.074&&video.playbackRate>.25)video.playbackRate=.25
+  intervals=span=0
+}
 seek.oninput=()=>{
   if(!url||match)return
   video.pause()
@@ -68,7 +82,7 @@ function openRecording(file,id){
     window.DisplayMode?.cameraMode(video.videoWidth>video.videoHeight)
     seek.max=progress.max=video.duration
     seek.hidden=false;progress.hidden=true
-    $('#videoSpeed').value='0.5';video.playbackRate=.5
+    speed.value='auto';speed.onchange()
     $('#transport').hidden=false
     video.hidden=false
     playbackState();position();redraw=true
@@ -147,6 +161,7 @@ function trackFrame(engine,t,source=video){
   const scan=area&&lock.lost&&(lock.returning?lock.returning.overview:t-lastScan>.55)
   if(area&&!scan){
     const {left,top,side}=area;
+    detail??=document.createElement('canvas').getContext('2d',{willReadFrequently:true})
     if(detail.canvas.width!==side)detail.canvas.width=detail.canvas.height=side
     detail.drawImage(source,left,top,side,side,0,0,side,side);
     input=detail.canvas;
@@ -235,9 +250,11 @@ function drawShuttle(path){
 }
 net.onResult=result=>{
   if(!match||match.results[result.index]!==result||result.selection!==coach.selection||!lock.target)return
+  if(result.shot==='smash'&&match.suggestSmash(result))refresh()
   estimateUntil=video.currentTime+1.3
   $('#personal').hidden=false
-  $('#personal').textContent='#'+(result.index+1)+' · '+(match.reviewFirst?'Review after play':result.shot)
+  const estimate=match.reviewFirst?'Review after play':match.estimate(result)
+  $('#personal').textContent='#'+(result.index+1)+' · '+estimate
 }
 function stopPractice(){
   net.drain()
@@ -292,6 +309,7 @@ async function start(file=null){
       if(run!==id)return
       if(!video.hidden&&!video.seeking&&video.readyState>=2&&(redraw||video.currentTime!==previous)){
         redraw=false
+        if(url&&previous>=0)pace(video.currentTime-previous)
         previous=video.currentTime
         if(url)position()
         if(match)$('#elapsed').textContent=matchClock(now()-match.start)
@@ -313,9 +331,9 @@ async function start(file=null){
             scaled.drawImage(video,0,0,width,height)
           }
           const {pose:p,pixels}=trackFrame(engine,previous,scale<1?scaled.canvas:video);draw(p);
-          tracking(p&&!(url&&video.paused)?'Tracking':lock.identity?'Paused':'Select player')
+          tracking(!lock.identity?'Select player':url&&video.paused?'Paused':p?'Tracking':'Searching')
           if(!p){
-            match?.frame(now(),false);
+            match?.frame(url?previous:now(),false);
             pauseTracking(previous);
             message(lock.identity?'Finding player '+lock.identity.number+' · Counting paused':
               lock.area?'Tap a number to track or outside the box to reset':
@@ -327,18 +345,24 @@ async function start(file=null){
           personal.observe(previous,p,$('#hand').value==='right'?'Right':'Left',canvas.width,canvas.height)
           const kind=detector.update(previous,p,$('#hand').value,canvas.width/canvas.height,lock.area,pixels);
           if(lock.area)drawShuttle(detector.trail);
-          match.frame(now(),true,kind);
+          match.frame(url?previous:now(),true,kind);
           if(kind){
             const guess=match.reviewFirst?undefined:personal.predict(previous)
             const gap=match.events.length<2?Infinity:match.events.at(-1)[0]-match.events.at(-2)[0]
             const result={index:match.events.length-1,selection:coach.selection,gap,reviewFirst:match.reviewFirst,hand:$('#hand').value,version:net.model.version}
+            result.serveMotion=detector.candidates.includes('Serves')
             match.results.push(result)
+            if(detector.candidates.includes('Smash attempts'))match.suggestSmash(result)
             net.waiting.push({t:previous,result})
             window.replays.mark(previous,match.events.at(-1)[0],detector,guess,result)
             if(guess){estimateUntil=previous+.5;$('#personal').hidden=false;$('#personal').textContent='Model estimate · '+guess}
-            until=previous+.85;lastEvent=kind==='Smash attempts'?'Possible smash':kind==='Backhands'?'Possible backhand':'Swing';refresh()}
-          if(!match.reviewFirst&&match.picks?.includes('Lift recovery'))
+            until=previous+.85;lastEvent=result.possibleSmash?'Possible smash':kind==='Backhands'?'Possible backhand':'Swing';refresh()
+          }else if(detector.followThrough&&match.suggestSmash(match.results.at(-1))){
+            lastEvent='Possible smash';until=previous+.85;refresh()
+          }
+          if(!match.reviewFirst)
             coach.observe(previous,p,canvas.width/canvas.height,kind?match.results.at(-1):null);
+          if(url&&lock.follow(canvas.width,canvas.height))detector.clearFlight()
           if(previous>=until&&lastEvent){lastEvent=''}
           message('Player '+lock.identity.number+(lock.redShoes?' · Red shoes · ':' · ')+(lastEvent?'#'+match.events.length+' '+lastEvent:
             p[$('#hand').value==='right'?16:15].visibility<.38?'Wrist hidden':'Ready · '+match.events.length+' swings'));

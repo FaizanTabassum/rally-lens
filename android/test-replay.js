@@ -104,6 +104,25 @@ async function test(){
  assert.equal(saved.shot,'clear');assert.equal(saved.side,'Forehand')
  assert.deepEqual(saved.seq,seq);assert(!('frames' in saved))
  assert.equal(game.clips[0].review,'clear')
+ // When a swing is upgraded after the trigger, the pending replay sees
+ // the final decision even with only the smash filter selected.
+ const delayed={date:1700000000004,estimate:()=> 'possible smash'}
+ api.begin(delayed)
+ const attempt={index:0,shot:'unsure',hand:'right'}
+ for(let i=0;i<36;i++){
+   api.capture({videoWidth:640,videoHeight:360},i/10)
+   if(i===14)api.mark(1.4,1.4,{candidates:['Other swings']},null,attempt)
+   if(i===16)attempt.possibleSmash=true
+ }
+ const flushed=new Promise(resolve=>win.clipsChanged=resolve)
+ api.finish(delayed);await flushed;api.render(delayed)
+ assert.equal(delayed.clips.length,1)
+ assert.match(row(0)[0].textContent,/possible smash/)
+ assert(get('clipFilters').children.some(b=>b.textContent.startsWith('Smashes')))
+ delayed.clips[0].review='drop'
+ api.render(delayed)
+ assert.doesNotMatch(row(0)[0].textContent,/smash/)
+ assert(!get('clipFilters').children.some(b=>b.textContent.startsWith('Smashes')))
  // Selecting a suggestion never commits a label or writes training data.
  api.choose()
  get('cameraView').value='side';get('cameraView').onchange()

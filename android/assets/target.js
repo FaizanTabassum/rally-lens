@@ -9,10 +9,23 @@ class PlayerLock {
     this.clear()
     this.moveFocus(x,y,width,height)
   }
-  moveFocus(x,y,width,height){
-    const side=Math.round(.45*height)
+  moveFocus(x,y,width,height,span=.45){
+    const side=Math.min(width,height,Math.round(span*height))
     const offset=(v,max)=>Math.max(0,Math.min(max-side,Math.round(v)))
     this.area={left:offset(x*height-side/2,width),top:offset(y*height-.42*side,height),side,width,height}
+  }
+  // Keep room for the racket above the shoulders and the next sideways step.
+  // Update only between frames. All pose coordinates stay in the full image.
+  follow(width,height){
+    const p=this.target,a=this.area
+    if(!p||this.crossing||this.lost)return false
+    if(!a&&this.identity.size>.075)return false
+    const span=Math.max(.45,Math.min(.96,5.4*p.size))
+    if(a&&Math.abs(p.x*height-a.left-a.side/2)<.23*a.side&&
+       Math.abs(p.y*height-a.top-.42*a.side)<.16*a.side&&span*height<a.side*1.22)return false
+    this.moveFocus(p.x,p.y,width,height,span)
+    const b=this.area
+    return !a||a.left!==b.left||a.top!==b.top||a.side!==b.side
   }
   resize(width,height){
     if(!this.identity){this.clear();return}
@@ -35,11 +48,13 @@ class PlayerLock {
     this.crossing=false
     this.target=choices[0].p
     this.redShoes=this.target.red>=.10
+    this.lastShoe=this.target.t
     this.shirt=this.target.shirt
     this.others=this.people.filter(p=>p!==this.target)
     // Selection survives a missing pose. Never update the reference from a guessed return.
     this.identity={number:this.target.number||this.people.indexOf(this.target)+1,kit:this.target.kit,size:this.target.size,samples:1,redHits:0,
       x:this.target.x,y:this.target.y,
+      footwear:!this.area&&this.target.shoe>=.08&&!this.others.some(p=>p.shoe>=.05),
       rivals:this.others.filter(p=>p.kit).map(p=>({kit:p.kit,red:p.red,size:p.size}))}
     this.returning=null
     this.lost=false
@@ -51,12 +66,15 @@ class PlayerLock {
     const id=this.identity,prev=this.returning
     this.returning=null
     if(!id?.kit)return
-    const cost=p=>kitDistance(id.kit,p.kit)
     const plausible=p=>Math.abs(Math.log(p.size/id.size))<.60
-    const matches=this.people.filter(p=>p.kit&&plausible(p)&&(!this.redShoes||p.red>=.07))
+    // A side-on shirt sample can be mostly sleeve. A distinctive pair of
+    // shoes and consistent scale allow a different view after a turn.
+    const marked=id.footwear&&!this.area
+    const cost=p=>kitDistance(id.kit,p.kit,marked)
+    const matches=this.people.filter(p=>p.kit&&plausible(p)&&(!this.redShoes||p.red>=.07)&&(!marked||p.shoe>=.055))
       .sort((a,b)=>cost(a)-cost(b))
     const p=matches[0]
-    if(!p||cost(p)>(this.redShoes?34:23))return
+    if(!p||cost(p)>(marked?57:this.redShoes?34:23))return
     const tint=rgb=>rgb[2]-rgb[0]
     if(Math.abs(tint(id.kit))>18&&tint(p.kit)*Math.sign(tint(id.kit)) < -15)return
     // If two bodies are plausible, a weak colour match must not override
@@ -65,7 +83,7 @@ class PlayerLock {
     if(cost(p)>14&&matches.some(q=>distance(q)+1<distance(p)))return
     const rival=q=>(!this.redShoes||q.red>.025)&&kitDistance(q.kit,p.kit)<cost(p)+15
     if(matches.slice(1).some(q=>cost(q)<cost(p)+15)||
-       id.rivals.some(q=>plausible(q)&&rival(q))||
+       (!marked&&id.rivals.some(q=>plausible(q)&&rival(q)))||
        this.people.some(q=>q!==p&&Math.hypot(p.x-q.x,p.y-q.y)<.85*p.size))return
     const continuous=prev&&t>prev.t&&t-prev.t<.45&&
       Math.hypot(p.x-prev.x,p.y-prev.y)<p.size*(.5+3*(t-prev.t))&&
@@ -74,6 +92,7 @@ class PlayerLock {
     if(p.streak<3){this.returning=p;return}
     p.number=id.number;id.samples=6;id.x=p.x;id.y=p.y
     this.target=p;this.others=this.people.filter(q=>q!==p)
+    if(marked||this.redShoes)this.lastShoe=t
     this.crossing=this.lost=false;this.recovered=true
     return p.pose
   }
@@ -92,14 +111,16 @@ class PlayerLock {
       const sx=mid(11,'x')*aspect,sy=mid(11,'y'),hx=mid(23,'x')*aspect,hy=mid(23,'y')
       const size=Math.hypot(sx-hx,sy-hy)
       // The focused view is for distant players. Ignore a larger foreground torso.
-      if(!(size>.035)||(this.area&&size>.09))continue
-      const red=this.area&&pixels?shoeRed(raw,pixels,this.area.side,size*this.area.height):
-        thumbnail&&this.redShoes?shoeRed(raw,thumbnail.data,thumbnail.width,size*thumbnail.height,thumbnail.height):0
+      if(!(size>.035)||(this.area&&size>(this.target?Math.max(.09,1.35*this.target.size):.09)))continue
+      const shoe=thumbnail?shoeRed(raw,thumbnail.data,thumbnail.width,size*thumbnail.height,thumbnail.height):0
+      const red=this.area&&pixels?shoeRed(raw,pixels,this.area.side,size*this.area.height):this.redShoes?shoe:0
       const x=(sx+hx)/2,y=(sy+hy)/2
       const shirt=this.area&&pixels?shirtColour(x,y,size,this.area,pixels):0
       const kit=this.area?sampleKit(raw,pixels,this.area.side,this.area.side):
         thumbnail&&sampleKit(raw,thumbnail.data,thumbnail.width,thumbnail.height)
-      this.people.push({pose,x,y,size,t,vx:0,vy:0,red,shirt,kit})
+      // Two detections of the same torso should not look like a crossing.
+      if(!this.area&&this.people.some(q=>Math.hypot(x-q.x,y-q.y)<.22*size&&Math.abs(q.size-size)<.2*size))continue
+      this.people.push({pose,x,y,size,t,vx:0,vy:0,red,shoe,shirt,kit})
     }
     const a=this.target
     if(!this.identity){
@@ -119,7 +140,7 @@ class PlayerLock {
     const dt=t-a.t
     const lose=()=>{this.target=null;this.lost=true;this.crossing=false;return this.resume(t)}
     if(dt>.65||dt<0)return lose()
-    const lead=Math.min(dt,.18)
+    const lead=Math.min(dt,.12)
     const ranked=this.people.map(p=>{
       const change=Math.abs(Math.log(p.size/a.size))
       const d=Math.hypot(p.x-a.x-a.vx*lead,p.y-a.y-a.vy*lead)/a.size
@@ -135,7 +156,16 @@ class PlayerLock {
     }
     // Reject a conflicting shirt even if the feet belong to the selected player.
     const conflicts=q=>Math.abs(this.shirt)>=10&&q.shirt*Math.sign(this.shirt)<-20
-    if(this.redShoes&&(this.crossing||!first||first.p.red<.025)){
+    // Shoes can disappear behind a leg. In a short, unambiguous track, use
+    // the selected outfit and motion together, never a nearby body alone.
+    const marked=this.identity.footwear&&!this.area
+    const hasMark=p=>marked&&p.shoe>=.04&&p.kit&&kitDistance(this.identity.kit,p.kit,true)<57
+    const matchesKit=p=>hasMark(p)||p.kit&&this.identity.kit&&kitDistance(this.identity.kit,p.kit)<23&&
+      !conflicts(p)&&!this.identity.rivals.some(q=>kitDistance(q.kit,p.kit)<kitDistance(this.identity.kit,p.kit)+10)
+    const continuous=first&&dt<=.42&&first.cost<.45+Math.min(.55,dt*2.5)&&matchesKit(first.p)&&
+      !this.people.some(q=>q!==first.p&&Math.hypot(first.p.x-q.x,first.p.y-q.y)<1.1*first.p.size)
+    if(this.redShoes&&(this.crossing||!first||first.p.red<.025&&
+       !(continuous&&t-this.lastShoe<=.28&&!this.people.some(q=>q.red>=.07)))){
       const visible=this.people.filter(q=>q.red>=.025)
       if(visible.length!==1||visible[0].red<.10||this.others.some(q=>q.red>=.025))return
       const q=visible[0]
@@ -147,26 +177,28 @@ class PlayerLock {
         return
       }
       q.number=this.identity.number;this.identity.x=q.x;this.identity.y=q.y
-      this.target=q;this.others=this.people.filter(o=>o!==q)
+      this.target=q;this.lastShoe=t;this.others=this.people.filter(o=>o!==q)
       this.crossing=false;this.recovered=true
       return q.pose
     }
     if(!first)return
     const {p,cost}=first
     if(this.redShoes&&this.identity.samples>=4&&conflicts(p))return
-    if(!this.area&&this.identity.kit&&p.kit){
+    if(marked&&!hasMark(p)&&(t-this.lastShoe>.28||this.people.some(hasMark)))return lose()
+    if(!this.area&&this.identity.kit&&p.kit&&!hasMark(p)){
       const error=kitDistance(this.identity.kit,p.kit)
       if(this.identity.rivals.some(q=>kitDistance(q.kit,p.kit)+10<error))return lose()
     }
     // A substitute can enter at exactly the last position before the timeout.
     if(this.identity.kit&&p.kit&&(!this.area||!this.redShoes||p.red<.1)&&
        kitDistance(this.identity.kit,p.kit)>80)return
-    if(dt>.20&&this.identity.kit&&!this.area)return lose()
+    if(dt>.20&&this.identity.kit&&!this.area&&!continuous)return lose()
     // Reject a surviving teammate closer to their previous position than ours.
     if(this.others.some(q=>Math.hypot(q.x-p.x,q.y-p.y)/q.size+
       1.5*Math.abs(Math.log(q.size/p.size))+.16<cost))return lose()
     this.others=this.people.filter(q=>q!==p)
-    if(dt>0)for(const k of ['x','y'])p['v'+k]=.45*a['v'+k]+.55*(p[k]-a[k])/dt
+    if(dt>.20)this.recovered=true
+    else if(dt>0)for(const k of ['x','y'])p['v'+k]=.45*a['v'+k]+.55*(p[k]-a[k])/Math.max(dt,1/60)
     // Average several clean frames after the tap. One partial pose often
     // samples the court or the other player's shoes during an overlap.
     const id=this.identity
@@ -174,9 +206,15 @@ class PlayerLock {
     if(id.samples<6&&p.kit&&dt<=.2){
       id.samples++
       id.kit=id.kit?id.kit.map((v,i)=>v+(p.kit[i]-v)/id.samples):p.kit
-      if(p.red>=.10)id.redHits++
-      if(id.redHits>=4)this.redShoes=true
+      if(this.area){
+        if(p.red>=.10)id.redHits++
+        if(id.redHits>=4)this.redShoes=true
+      }else if(!id.footwear&&p.shoe>=.08&&!this.others.some(q=>q.shoe>=.05)){
+        // A heel can be hidden on the initial tap. Learn only during setup.
+        if(++id.redHits>=3)id.footwear=true
+      }
     }
+    if(p.red>=.025||hasMark(p))this.lastShoe=t
     this.shirt=.7*this.shirt+.3*p.shirt
     p.number=this.identity.number
     this.target=p
@@ -209,11 +247,13 @@ function sampleKit(pose,pixels,width,height){
   const shorts=patch(1.16*hx-.16*sx,1.16*hy-.16*sy,Math.max(1,Math.round(scale*.11)))
   return top.concat(shorts||top)
 }
-function kitDistance(a,b){
+function kitDistance(a,b,footwear=false){
   const delta=(i)=>{
     const r=a[i]-b[i],g=a[i+1]-b[i+1],blue=a[i+2]-b[i+2]
     const light=(r+g+blue)/3
-    return Math.abs(light)*.65+Math.hypot(r-light,g-light,blue-light)*.85
+    // A side-on sample can include the bright wall behind a shoulder.
+    // Discount brightness only with independent footwear evidence.
+    return Math.abs(light)*(footwear ? .35 : .65)+Math.hypot(r-light,g-light,blue-light)*.85
   }
   return .75*delta(0)+.25*delta(3)
 }

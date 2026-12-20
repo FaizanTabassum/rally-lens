@@ -152,10 +152,16 @@ else {
        drive:'Drives',push:'Pushes',block:'Blocks','net shot':'Net shots','cross-net':'Net shots',
        unsure:'Uncertain'}[r?.shot||'unsure']
      const recovery=s.game.picks.includes('Lift recovery')&&r?.recovery
-     if(r&&!recovery&&!c.names.length&&!s.game.picks.includes('All swings')&&!s.game.picks.includes(filter))continue
+     const overhead=r?.possibleSmash&&s.game.picks.includes('Smash attempts')
+     if(r&&!recovery&&!overhead&&!c.names.length&&!s.game.picks.includes('All swings')&&!s.game.picks.includes(filter))continue
      const id=s.game.date+'-'+s.seq++
      const meta={id,label:c.label,at:c.at,swing:c.swing,state:'pending'}
      if(r)Object.assign(meta,{shot:r.shot||'unsure',score:r.score,index:r.index,hand:r.hand,version:r.version,trainable:!!r.seq})
+     if(r?.possibleSmash)meta.possibleSmash=true
+     if(r&&!s.game.reviewFirst){
+       const estimate=s.game.estimate?.(r)
+       if(estimate&&estimate!==meta.shot)meta.hint=estimate
+     }
      if(meta.shot==='unsure'&&r?.ranked?.length)meta.options=r.ranked
      s.game.clips.push(meta)
      s.writes.push(Promise.all(c.frames.map(async f=>({t:f.t,blob:await f.blob}))).then(async frames=>{
@@ -356,6 +362,8 @@ else {
      Reviewed:clips.filter(c=>c.review&&c.review!=='unsure')
    }
    const tabs=el('clipFilters')
+   const overheads=clips.filter(c=>c.state==='ready'&&(c.review?c.review==='smash':c.possibleSmash||c.shot==='smash'))
+   if(overheads.length)filters.Smashes=overheads
    if(evidence.length)filters.Recovery=evidence
    if(!filters[tab])tab='All'
    tabs.hidden=!clips.length
@@ -376,6 +384,7 @@ else {
      !visible.length?(tab==='Uncertain'?'No uncertain clips left to review.':'No clips in this view.'):
      tab==='Uncertain'?'Choose a suggestion or a different shot, then tap Submit.':
      tab==='Recovery'?'Times start at the detected swing. Stance narrows when visible ankle spacing drops by 30%.':
+     tab==='Smashes'?'Check the overheads for clears, drops and missed contact before confirming a smash.':
      tab==='Returns'?'Drives, pushes, blocks, drops and net shots.':
      game.reviewFirst?'Side view · Use the replay to confirm each shot.':
      'Unsaved clips stay with the last 10 matches.'
@@ -385,8 +394,8 @@ else {
      row.className='clip'
      let armed=false
      const title=document.createElement('span')
-     title.textContent=matchClock(c.at+(game.videoStart||0))+' · '+(c.review||c.shot||c.label)+(c.review&&c.review!=='unsure'?' · reviewed':'')+
-     (c.variation?' · '+c.variation:'')+(!c.review&&c.shot!=='unsure'&&Number.isFinite(c.score)?' · '+Math.round(c.score*100)+'%':'')
+     title.textContent=matchClock(c.at+(game.videoStart||0))+' · '+(c.review||c.hint||c.shot||c.label)+(c.review&&c.review!=='unsure'?' · reviewed':'')+
+     (c.variation?' · '+c.variation:'')+(!c.review&&!c.hint&&c.shot!=='unsure'&&Number.isFinite(c.score)?' · '+Math.round(c.score*100)+'%':'')
      row.append(title);box.append(row)
      if(c.state!=='ready'){
        row.append({saved:'Saved to Gallery',deleted:'Deleted',pending:'Preparing…',failed:'Clip unavailable'}[c.state])

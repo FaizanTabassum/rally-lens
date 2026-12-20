@@ -91,9 +91,12 @@ class SwingDetector {
   }
   reset(samePlayer=false){
     this.clearFlight();this.history=[];this.axis=0;this.candidates=[]
+    this.peak=null;this.followThrough=false
     if(!samePlayer){this.cooldown=-Infinity;this.lastSwing=-Infinity}
   }
   trigger(t){
+    // On slower phones the trigger may fall halfway through the descent.
+    this.peak=this.history.findLast(p=>p.high&&t-p.t<=.15)
     this.history=[];this.flight=[];this.cooldown=t+.38;this.lastSwing=t
     return this.candidates[0]
   }
@@ -147,7 +150,15 @@ class SwingDetector {
          Math.hypot((q.free.x-free.x)*aspect,q.free.y-free.y)>.2*torso))release=true
     return {spot,turned,flight:turned||(moving&&!spot),reach,release}
   }
+  // Include diagonal follow-through after an overhead when a frame at contact
+  // is missing. Both wrist samples and the raised elbow must be visible.
+  descending(peak,sample){
+    const dt=sample.t-peak.t
+    return peak.high&&sample.visible&&dt>0&&dt<=.200001&&peak.axis===sample.axis&&
+      sample.y-peak.y>Math.max(.8,5*dt,.65*Math.abs(sample.x-peak.x))
+  }
   update(t,pose,side,aspect,area,pixels){
+    this.followThrough=false
     const right=side==='right'
     const [s,e,w,o]=right?[12,14,16,11]:[11,13,15,12]
     const prev=this.history.at(-1)
@@ -170,14 +181,30 @@ class SwingDetector {
       this.candidates=['Other swings']
       return this.trigger(t)
     }
-    if(!reliable)return
+    // A crossing can put a teammate's hand on the selected player's shoulder.
+    // Reject geometrically implausible reaches and weak full-court wrist samples.
+    if(!reliable||(!area&&(pose[w].visibility<.6||
+       Math.hypot((pose[w].x-pose[s].x)*aspect,pose[w].y-pose[s].y)>1.8*torso)))return
     const span=(pose[s].x-pose[o].x)*aspect
     if(Math.abs(span)>.32*torso)this.axis=Math.sign(span)
     const scale=torso*.8
     // A left/right pose swap can look like a rapid cross-body stroke.
-    if(area&&prev?.axis&&prev.axis!==this.axis)this.history=[]
+    if(prev?.axis&&prev.axis!==this.axis){this.history=[];this.peak=null}
     const sample={t,hx:mx(23),hy:my(23),x:(pose[w].x*aspect-mx(11))/scale,y:(pose[w].y-my(11))/scale,
       axis:this.axis,raised:!(pose[e]?.visibility>=.4)||pose[e].y<my(11)+.4*scale}
+    // A trigger during preparation may precede contact by several frames.
+    // Upgrade that same swing only after seeing a fast, downward follow-through.
+    sample.visible=pose[w].visibility>=.6
+    sample.high=sample.raised&&sample.visible&&pose[e]?.visibility>=.4&&
+      (sample.y<-.5||sample.y<-.4&&pose[e].y<my(11)-.1*scale)
+    if(t>this.lastSwing&&t-this.lastSwing<=.34){
+      const peak=this.peak
+      if(peak&&this.descending(peak,sample)){
+        this.followThrough=true
+        if(!this.candidates.includes('Smash attempts'))this.candidates.push('Smash attempts')
+        this.peak=null
+      }else if(sample.high&&(!peak||peak.y>sample.y))this.peak=sample
+    }
     this.history=this.history.filter(p=>t-p.t<=.34 && p.t>=this.cooldown-.14)
     this.history.push(sample)
     if(t<this.cooldown||(area&&!spot&&pose[w].visibility<.6))return
@@ -189,7 +216,7 @@ class SwingDetector {
     for(const p of this.history){
       const dt=t-p.t
       // Ignore follow-through unless fresh flight evidence supports a quick return.
-      if(dt<.06||(area&&!flight&&p.t-this.lastSwing<.55))continue
+      if(dt<.06||(!flight&&(area?p.t:t)-this.lastSwing<.55))continue
       const dx=sample.x-p.x,dy=sample.y-p.y,travel=Math.hypot(dx,dy)
       // A jump can carry the torso and racket upwards together, hiding
       // wrist travel relative to the shoulders. Require a high yellow object
@@ -216,11 +243,15 @@ class SwingDetector {
       else if(p.axis===sample.axis&&p.x*p.axis<-.2&&dx*p.axis>.78&&Math.abs(dy)<Math.abs(dx))kind='Backhands'
       else if(assisted||travel>=1.02 && (Math.abs(dx)>.68||dy>0||sample.y>-.45))kind='Other swings'
       if(kind){
+        // In a full-court view there is no shuttle trail to distinguish
+        // returning the racket to waist level from a second hit.
+        if(!area&&kind==='Other swings'&&sample.y>.5&&t-this.lastSwing<.72&&
+           (this.candidates.includes('Smash attempts')||this.candidates.includes('Serves')))continue
         // Broad candidates only. A single overhead can be a drop or smash.
         this.candidates=[kind]
         const highContact=spot&&spot.y<my(11)-1.2*torso&&sample.y<-.28
-        const downswing=area&&this.history.some(q=>q.raised&&q.y<-.35&&t-q.t<.18&&
-          sample.y-q.y>.8&&sample.y-q.y>Math.abs(sample.x-q.x))
+        const downswing=this.history.some(q=>this.descending(q,sample)||
+          area&&q.raised&&q.y<-.35&&t-q.t<.18&&sample.y-q.y>.8&&sample.y-q.y>Math.abs(sample.x-q.x))
         if(kind!=='Smash attempts'&&(sample.raised&&(sample.y<-.55&&travel/dt>=7||highContact&&brisk)||downswing))
           this.candidates.push('Smash attempts')
         if(p.y<-.35 && dy>.4 && travel/dt<10)this.candidates.push('Drops')

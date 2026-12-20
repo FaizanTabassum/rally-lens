@@ -19,8 +19,30 @@ class Match {
       this.counts[kind]++
     }
   }
+  suggestSmash(result){
+    if(!result||result.possibleSmash||this.results[result.index]!==result)return false
+    const event=this.events[result.index]
+    this.counts[strokes[event[1]]]--
+    event[1]=0
+    this.counts[strokes[0]]++
+    result.possibleSmash=true
+    return true
+  }
+  // A tentative group needs both a service-like motion after a pause
+  // and a model vote. Never infer short vs long from a weak prediction.
+  estimate(r){
+    if(this.reviewFirst)return 'unsure'
+    if(r.possibleSmash&&r.shot&&r.shot!=='unsure'&&r.shot!=='smash')return 'smash or '+r.shot+'?'
+    if(r.shot&&r.shot!=='unsure')return r.shot
+    if(r.possibleSmash)return 'possible smash'
+    const best=r.ranked?.[0]
+    if(r.serveMotion&&r.gap>=2.5&&best?.score>=.5&&best.shot.endsWith('serve'))return 'possible serve'
+    return 'unsure'
+  }
   finish(t){
-    return {date:this.date,reviewFirst:!!this.reviewFirst,duration:t-this.start,tracked:this.tracked,events:this.events,shots:this.results.map(r=>r.shot||"unsure")}
+    const wide=this.results.filter(r=>r.recovery)
+    const footwork=wide.length?{wide:wide.length,returned:wide.filter(r=>r.recovery.halfMs!=null).length}:undefined
+    return {date:this.date,footwork,reviewFirst:!!this.reviewFirst,duration:t-this.start,tracked:this.tracked,events:this.events,shots:this.results.map(r=>this.estimate(r))}
   }
 }
 function summarize({duration,events}){
@@ -158,6 +180,9 @@ else {
       'Side view · Movement stats only':game.reviewFirst?
       'Side view · '+unreviewed+' unresolved'+(summary?'  /  Confirmed · '+summary:''):
       'Stroke estimates with corrections · '+summary
+    const feet=game.footwork
+    get('movementSummary').textContent=feet&&!game.reviewFirst?
+      'Lateral recovery · On '+feet.returned+' of '+feet.wide+' wide swings you moved at least halfway back to your earlier position within 1.2 s.':''
     window.replays.render(game)
     const {step,bins,counts,totals,peak,best}=summarize(game)
     const total=events.length
