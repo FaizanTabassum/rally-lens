@@ -4,6 +4,18 @@ Rally Lens is an open-source badminton tracker. Follow a player, find possible s
 
 **Looking for the phone or Galaxy Watch app?** The [Android and Wear OS development branch](https://github.com/FaizanTabassum/rally-lens/tree/feature/training-loop) contains the paired apps, replay corrections and wrist recorder. This branch contains the laptop models, browser review tools and local labelling workflow.
 
+## Watch the tracker
+
+[![A serve followed by a net kill](docs/tracking/serve.webp)](docs/tracking/serve.webp) | [![A lift followed by a push](docs/tracking/rally.webp)](docs/tracking/rally.webp) | [![The tracker picks up the player again as he moves into an overhead](docs/tracking/overhead.webp)](docs/tracking/overhead.webp)
+:---: | :---: | :---:
+**Serve and net kill** | **Lift and push** | **Doubles recovery**
+
+Follow the mint skeleton and the gold trail on the racket wrist. Gold dots on the timeline mark possible swings. In the third clip, watch the player in red shoes move past his partner and jump for the overhead.
+
+These half-speed replays use the Android detector on recorded practice footage in a desktop simulation. The shot names are human annotations. Faces are blurred and audio is removed.
+
+[Android 0.14 setup](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/android/README.md) · [Swing timing results and limitations](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/MOBILE_TRAINING.md#phase-20-doubles-recovery-and-serve-timing)
+
 ## Choose a starting point
 
 | I want to… | Start here |
