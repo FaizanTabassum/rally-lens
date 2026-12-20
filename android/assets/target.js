@@ -1,7 +1,10 @@
 // Torso coordinates in frame heights. Pose array order can change every frame.
 class PlayerLock {
   constructor(){this.clear()}
-  clear(){this.pending=null;this.recovered=false;this.target=null;this.lost=false;this.people=[];this.area=null;this.others=[];this.redShoes=false}
+  clear(){
+    this.crossing=false;this.pending=null;this.recovered=false;this.target=null
+    this.lost=false;this.people=[];this.area=null;this.others=[];this.redShoes=false;this.shirt=0
+  }
   focusAt(x,y,width,height){
     this.clear()
     const side=Math.round(.45*height)
@@ -16,8 +19,10 @@ class PlayerLock {
     const choices=this.people.map(p=>({p,d:Math.hypot(x-p.x,y-p.y)/p.size})).sort((a,b)=>a.d-b.d)
     if(!choices.length||choices[0].d>(this.area ? .75 : 1.15)||choices[1]?.d-choices[0].d<.22)return false
     this.pending=null
+    this.crossing=false
     this.target=choices[0].p
     this.redShoes=this.target.red>=.10
+    this.shirt=this.target.shirt
     this.others=this.people.filter(p=>p!==this.target)
     this.lost=false
     return true
@@ -39,7 +44,9 @@ class PlayerLock {
       // The focused view is for distant players. Ignore a larger foreground torso.
       if(!(size>.035)||(this.area&&size>.09))continue
       const red=this.area?shoeRed(raw,pixels,this.area.side,size*this.area.height):0
-      this.people.push({pose,x:(sx+hx)/2,y:(sy+hy)/2,size,t,vx:0,vy:0,red})
+      const x=(sx+hx)/2,y=(sy+hy)/2
+      const shirt=this.area?shirtColour(x,y,size,this.area,pixels):0
+      this.people.push({pose,x,y,size,t,vx:0,vy:0,red,shirt})
     }
     const a=this.target
     if(!a)return
@@ -52,13 +59,21 @@ class PlayerLock {
       const d=Math.hypot(p.x-a.x-a.vx*lead,p.y-a.y-a.vy*lead)/a.size
       return {p,cost:d+change*1.5,change}
     }).filter(r=>r.change<.43&&r.cost<.49+Math.min(dt*3,.76)).sort((a,b)=>a.cost-b.cost)
-    // A fast lunge can outrun the position estimate. Only recover a unique
-    // shoe match after two nearby samples, never through an overlap.
-    if(this.redShoes&&(!ranked.length||ranked[0].p.red<.025)){
+    // Pause ambiguous focused tracks. Without a footwear cue, require a new tap.
+    const first=ranked[0],next=ranked[1]
+    if(next&&(next.cost-first.cost<.32||
+       Math.hypot(first.p.x-next.p.x,first.p.y-next.p.y)<.62*a.size)){
+      if(!this.redShoes)return lose()
+      this.crossing=true
+      return
+    }
+    // Reject a conflicting shirt even if the feet belong to the selected player.
+    const conflicts=q=>Math.abs(this.shirt)>=10&&q.shirt*Math.sign(this.shirt)<-20
+    if(this.redShoes&&(this.crossing||!first||first.p.red<.025)){
       const visible=this.people.filter(q=>q.red>=.025)
       if(visible.length!==1||visible[0].red<.10||this.others.some(q=>q.red>=.025))return
       const q=visible[0]
-      if(Math.abs(Math.log(q.size/a.size))>.28||Math.hypot(q.x-a.x,q.y-a.y)>1.6*a.size||
+      if(conflicts(q)||Math.abs(Math.log(q.size/a.size))>.28||Math.hypot(q.x-a.x,q.y-a.y)>1.6*a.size||
          this.people.some(o=>o!==q&&Math.hypot(o.x-q.x,o.y-q.y)<.9*q.size))return
       if(!pending||t<=pending.t||t-pending.t>.14||
          Math.abs(q.size-pending.size)>.20*q.size||Math.hypot(q.x-pending.x,q.y-pending.y)>.45*q.size){
@@ -66,24 +81,32 @@ class PlayerLock {
         return
       }
       this.target=q;this.others=this.people.filter(o=>o!==q)
-      this.recovered=true
+      this.crossing=false;this.recovered=true
       return q.pose
     }
-    if(!ranked.length)return
-    const {p,cost}=ranked[0]
-    // Stop on overlap instead of silently inheriting the teammate's track.
-    if(ranked[1] && (ranked[1].cost-cost<.32||
-      Math.hypot(p.x-ranked[1].p.x,p.y-ranked[1].p.y)<.62*a.size))return lose()
+    if(!first)return
+    const {p,cost}=first
     // Reject a surviving teammate closer to their previous position than ours.
     if(this.others.some(q=>Math.hypot(q.x-p.x,q.y-p.y)/q.size+
       1.5*Math.abs(Math.log(q.size/p.size))+.16<cost))return lose()
-    // If red shoes identified the selected player, don't follow a lookalike without them.
-    if(this.redShoes&&p.red<.025)return
     this.others=this.people.filter(q=>q!==p)
     if(dt>0)for(const k of ['x','y'])p['v'+k]=.45*a['v'+k]+.55*(p[k]-a[k])/dt
+    this.shirt=.7*this.shirt+.3*p.shirt
     this.target=p
     return p.pose
   }
+}
+// A small central patch gives a signed blue/red contrast in the focus crop.
+function shirtColour(x,y,size,{left,top,height,side},pixels){
+  const cx=Math.round(x*height-left),cy=Math.round(y*height-top),r=Math.round(size*height*.2)
+  let sum=0,n=0
+  for(let j=Math.max(0,cy-r);j<=Math.min(side-1,cy+r);j+=2){
+    for(let i=Math.max(0,cx-r);i<=Math.min(side-1,cx+r);i+=2){
+      const k=4*(j*side+i)
+      sum+=pixels[k+2]-pixels[k];n++
+    }
+  }
+  return n?sum/n:0
 }
 function shoeRed(pose,pixels,side,scale){
   const radius=Math.round(scale*.23)

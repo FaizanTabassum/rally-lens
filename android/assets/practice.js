@@ -20,7 +20,10 @@ function pauseTracking(t){
   // A dropped frame must not erase the half-second post-contact window.
   // Never bridge a lost identity or a gap longer than pose interpolation allows.
   if(!lock.target||t-lock.target.t>.2)resetMotion(!!(lock.area&&lock.target))
-  else $('#personal').hidden=true
+  else {
+    if(lock.crossing)detector.clearFlight()
+    $('#personal').hidden=true
+  }
 }
 canvas.onclick=e=>{
   if(!stream||!video.videoWidth||canvas.width!==video.videoWidth||canvas.height!==video.videoHeight)return;
@@ -101,6 +104,15 @@ function draw(pose){
     ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x(pose[i]),y(pose[i]),ctx.lineWidth*1.1,0,2*Math.PI);ctx.fill();
   }
 }
+function drawShuttle(path){
+  if(path.length<2)return;
+  const h=canvas.height,last=path.at(-1);
+  ctx.strokeStyle='#ffcb42';ctx.lineWidth=Math.max(2,h/300);
+  ctx.beginPath();ctx.moveTo(path[0].x*h,path[0].y*h);
+  for(let i=1;i<path.length;i++)ctx.lineTo(path[i].x*h,path[i].y*h);
+  ctx.stroke();
+  ctx.beginPath();ctx.arc(last.x*h,last.y*h,h*.014,0,2*Math.PI);ctx.stroke();
+}
 function stopPractice(){
   const completed=match?.finish(now());match=null;
   run++;cancelAnimationFrame(loop);video.onended=null;
@@ -161,6 +173,7 @@ async function start(){
           }
           personal.observe(previous,p,$('#hand').value==='right'?'Right':'Left',canvas.width,canvas.height)
           const kind=detector.update(previous,p,$('#hand').value,canvas.width/canvas.height,lock.area,pixels);
+          if(lock.area)drawShuttle(detector.trail);
           match.frame(now(),true,kind);
           if(kind){
             const guess=match.reviewFirst?undefined:personal.predict(previous)

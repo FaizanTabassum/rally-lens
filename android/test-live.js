@@ -159,6 +159,87 @@ for(const hand of ['left','right']){
  assert.equal(compact(5),undefined,'gap too long')
 }
 console.log('Fast recovery and compact serves at 15 and 30 Hz passed')
+// After duplicate poses, matching shoes alone cannot override a conflicting shirt.
+{
+ const lock=new Lock()
+ function kit(rgb){
+   const buf=pixels.slice()
+   for(let y=170;y<200;y++)for(let x=145;x<180;x++)buf.set(rgb,4*(324*y+x))
+   return buf
+ }
+ const blue=kit([35,54,110,255]),red=kit([150,20,30,255])
+ const step=(t,people=[small],buf=blue)=>lock.update(people,t,1280/720,buf)
+ lock.focusAt(1.75,.01,1280,720)
+ step(0)
+ assert(lock.select(...centre))
+ assert.equal(step(.03,[small,small]),undefined)
+ assert(lock.crossing&&!lock.lost)
+ assert.equal(step(.07),undefined)
+ assert.equal(step(.10,[small],red),undefined)
+ assert.equal(step(.13),undefined)
+ assert(step(.17))
+ assert(lock.recovered&&!lock.crossing)
+ assert.equal(step(.2,[small,small]),undefined)
+ assert.equal(step(.86),undefined)
+ assert(lock.lost)
+}
+{
+ const det=new Detector(),p=player(.5)
+ p[23].y=p[24].y=.575
+ const step=(t,buf)=>det.update(t,p,'right',1280/720,area,buf)
+ const patches=x=>{
+   const buf=patchAt(200,140,40)
+   for(let i=0;i<5;i++)for(let j=0;j<5;j++)buf.set([210,230,50,255],4*((135+i)*324+x+j))
+   return buf
+ }
+ step(0,patches(105));step(.03,patches(105))
+ assert.equal(det.trail.length,0,'static patch')
+ assert.equal(step(.07,patches(125)),undefined,'moving colour without a swing')
+ assert.equal(det.trail.length,3)
+ assert.equal(Math.round(det.trail.at(-1).x*720),area.left+127,'ignore the large patch')
+ assert.equal(Math.round(det.trail.at(-1).y*720),area.top+137)
+ step(.10,patchAt(280,135))
+ assert.equal(det.trail.length,0,'disconnected object')
+ step(.3,patchAt(260,135))
+ assert.equal(det.trail.length,0,'stale observation')
+ step(.34,patchAt(240,135))
+ assert.equal(det.trail.length,2)
+ step(.37,plain)
+ assert.equal(det.trail.length,0,'no extrapolation')
+ det.reset(true)
+ assert.equal(det.trail.length,0)
+}
+for(const hand of ['left','right']){
+ const det=new Detector()
+ function step(t,x,y,buf){
+   const p=player(.5)
+   p[23].y=p[24].y=.575
+   const w=p[hand==='right'?16:15]
+   w.x+=x*.06*720/1280;w.y+=y*.06
+   return det.update(t,p,hand,1280/720,area,buf)
+ }
+ step(0,0,.5,plain)
+ assert.equal(step(.18,1,-.4,patchAt(200,85)),'Other swings')
+ assert(det.candidates.includes('Smash attempts'),'high shuttle offers overhead review')
+ det.reset()
+ step(0,0,.5,plain)
+ step(.18,1,-.4,plain)
+ assert(!det.candidates.includes('Smash attempts'),'insufficient overhead evidence')
+}
+// A fast pass by the extended visible hand needs a lunge and a hidden wrist.
+for(const hz of [15,30])for(const moving of [true,false]){
+ const det=new Detector()
+ let result
+ for(let i=0;i<3;i++){
+   const x=.5+(moving?i*.005:0),p=player(x)
+   p[23].y=p[24].y=.575
+   p[15].x=x-.04
+   p[16].visibility=.2
+   result=det.update(i/hz,p,'right',1280/720,area,patchAt(90+28*i,179-22*i))
+ }
+ assert.equal(result,moving?'Other swings':undefined)
+}
+console.log('Focused crossing, shirt conflict, shuttle trail, reach and overhead replay tests passed')
 const {Match,summarize}=require('./assets/report')
 const game=new Match(20)
 game.frame(20,true,'Smash attempts')
@@ -197,6 +278,11 @@ focused.env.window.saveMatch=()=>{}
 Object.assign(focused.nodes.video,{videoWidth:1280,videoHeight:720})
 Object.assign(screen,{width:1280,height:720,getBoundingClientRect:()=>({left:0,top:0,width:640,height:400})})
 const runFocused=code=>vm.runInContext(code,focused.env)
+const arcs=[]
+runFocused('Object.assign(ctx,{beginPath(){},moveTo(){},lineTo(){},stroke(){}})')
+focused.env.arc=(x,y)=>arcs.push([x,y])
+runFocused('ctx.arc=arc;drawShuttle([]);drawShuttle([{x:1,y:.25},{x:1.25,y:.5}])')
+assert.deepEqual(arcs,[[900,360]],'path coordinates use frame heights, including the crop offset')
 runFocused('stream={getTracks:()=>[]}')
 screen.onclick({clientX:500,clientY:5})
 assert.equal(runFocused('lock.area'),null)

@@ -21,7 +21,7 @@ Watch the player in red shoes lift the shuttle, then move forward for a push. Mi
 
 *Half-speed practice footage processed with the Android detector in a desktop simulation. Shot names were added by hand. Faces are blurred and audio is removed.*
 
-**Android preview 0.14** looks for the same player after a fast lunge and picks up more short serves in our 30 fps replay test. Tap an unnumbered player’s chest, then their number to start tracking in the blue box. See [Android setup](android/README.md) and [swing timing results](MOBILE_TRAINING.md#phase-20-doubles-recovery-and-serve-timing).
+**Android preview 0.15** adds a live amber trail for possible yellow shuttles. Tap an unnumbered player’s chest, then their number to track them in the blue box. The tracker pauses when players overlap and can pick up the selected player again after they separate. See [Android setup](android/README.md) and [timing and smash review results](android/README.md#phase-21-shuttle-tracking-and-smash-review).
 
 ## Try the apps
 

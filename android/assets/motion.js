@@ -1,62 +1,126 @@
-// Search the existing focus crop near the racket wrist. Return frame-height units.
-function yellowSpot(wrist,torso,area,pixels){
-  const {width,height,left,top,side}=area
-  const cx=wrist.x*width-left,cy=wrist.y*height-top,r=1.8*torso*height
-  const stride=Math.max(1,Math.floor(height/720))
-  const x0=Math.max(0,Math.ceil(cx-r)),x1=Math.min(side-1,cx+r)
-  const y0=Math.max(0,Math.ceil(cy-r)),y1=Math.min(side-1,cy+r)
-  let n=0,sx=0,sy=0,minX=side,maxX=0,minY=side
-  for(let y=y0;y<=y1;y+=stride){
-    for(let x=x0;x<=x1;x+=stride){
-      const k=4*(y*side+x),red=pixels[k],green=pixels[k+1],blue=pixels[k+2]
-      if(red<=135||green<=145||green-blue<=45||red-blue<=25||green-red>=65||red-green>=27)continue
-      if((x-cx)**2+(y-cy)**2>=r*r)continue
-      minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y)
-      // Reject broad patches and widely separated yellow objects.
-      if(Math.max(maxX-minX,y-minY)>=.55*torso*height)return null
-      n++;sx+=x;sy+=y
+// Maximum travel in torso lengths, with a small allowance for pixel noise.
+function flightLimit(seconds){return .25+34*seconds}
+
+// Separate nearby yellow objects before using their motion. Sample the focus
+// crop at roughly 720p and reuse a padded mask so a flood never wraps rows.
+class YellowTrack {
+  constructor(){this.points=[]}
+  update(t,area,pixels,torso,sx,sy,wrist){
+    const {height,left,top,side}=area
+    const step=Math.max(1,Math.round(height/720)),pitch=Math.ceil(side/step)+2
+    if(this.mask?.length!==pitch*pitch){
+      this.mask=new Uint8Array(pitch*pitch)
+      this.queue=new Int32Array(pitch*pitch)
+      this.offsets=[-pitch-1,-pitch,-pitch+1,-1,1,pitch-1,pitch,pitch+1]
     }
+    const {mask,queue,offsets}=this
+    let count=0
+    for(let y=0,row=pitch+1;y<side;y+=step,row+=pitch){
+      for(let x=0,j=row;x<side;x+=step,j++){
+        const k=4*(y*side+x),r=pixels[k],g=pixels[k+1],b=pixels[k+2]
+        if(r>135&&g>145&&g-b>45&&r-b>25&&g-r<65&&r-g<27){
+          mask[j]=g-b;count++
+        }
+      }
+    }
+    const prev=this.points.at(-1),dt=prev?t-prev.t:0
+    const limit=torso*flightLimit(dt)
+    let best,score=-Infinity
+    for(let i=pitch+1;count&&i<mask.length;i++){
+      if(!mask[i])continue
+      let n=1,sum=mask[i],ax=0,ay=0,x0=pitch,y0=pitch,x1=0,y1=0
+      queue[0]=i;mask[i]=0
+      for(let h=0;h<n;h++){
+        const j=queue[h],x=j%pitch,y=Math.floor(j/pitch)
+        ax+=x;ay+=y
+        x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)
+        for(const off of offsets){
+          const k=j+off
+          if(mask[k]){sum+=mask[k];mask[k]=0;queue[n++]=k}
+        }
+      }
+      count-=n
+      if(n<4||Math.max(x1-x0,y1-y0)*step>=.5*torso*height)continue
+      const x=(left+(ax/n-1)*step)/height,y=(top+(ay/n-1)*step)/height
+      const strength=sum/n
+      if(y>sy+1.8*torso||Math.abs(x-sx)>3.8*torso)continue
+      if(strength<65&&Math.hypot(x-sx,y-sy)<.45*torso)continue
+      const distance=prev?Math.hypot(x-prev.x,y-prev.y):Infinity
+      const linked=dt>0&&dt<=.10&&distance<limit
+      if(!linked&&strength<60&&y>sy+torso&&n<15)continue
+      const near=Math.hypot(x-wrist.x*area.width/height,y-wrist.y)<1.8*torso
+      const rank=strength+Math.min(n,20)+(linked&&distance>.1*torso?20:0)+(near?20:0)
+      if(rank>score){score=rank;best={x,y,t,linked,near}}
+    }
+    this.points=best?.linked?this.points.filter(q=>t-q.t<=.20):[]
+    if(best)this.points.push(best)
+    return best
   }
-  return n>=4?{x:sx/n/height,y:sy/n/height}:null
 }
 
 // Times in seconds. Compare wrist travel relative to the player's moving torso.
 class SwingDetector {
-  constructor(){this.reset()}
+  constructor(){this.yellow=new YellowTrack();this.reset()}
+  clearFlight(){this.yellow.points=[];this.flight=[]}
+  get trail(){
+    const path=this.yellow.points,p=path.at(-1)
+    return path.some(q=>Math.hypot(p.x-q.x,p.y-q.y)>.01)?path:[]
+  }
   reset(samePlayer=false){
-    this.history=[];this.flight=[];this.axis=0;this.candidates=[]
+    this.clearFlight();this.history=[];this.axis=0;this.candidates=[]
     if(!samePlayer){this.cooldown=-Infinity;this.lastSwing=-Infinity}
   }
   trigger(t){
     this.history=[];this.flight=[];this.cooldown=t+.38;this.lastSwing=t
     return this.candidates[0]
   }
-  shuttle(t,wrist,free,torso,hx,hy,shoulder,area,pixels){
+  shuttle(t,wrist,free,torso,hx,hy,sx,shoulder,area,pixels){
     const aspect=area.width/area.height
     let moving=false,turned=false,release=false
     // Use elapsed time so a fast camera still measures shuttle travel over ~65 ms.
-    const spot=yellowSpot(wrist,torso,area,pixels)
+    const point=this.yellow.update(t,area,pixels,torso,sx,shoulder,wrist)
+    const spot=point?.near?point:null
     this.flight=this.flight.filter(p=>t>p.t&&t-p.t<=.21)
     const b=this.flight.at(-1)
     const a=b&&this.flight.findLast(p=>b.t-p.t>=.05)
+    const nearHands=free?.visibility>.6&&Math.hypot((wrist.x-free.x)*aspect,wrist.y-free.y)<torso
+    const stable=b&&Math.hypot(hx-b.hx,hy-b.hy)<.25*torso
     // A short serve can hide the racket wrist. Look for the shuttle leaving
     // the hands quickly while the visible free hand moves away.
-    if(spot&&b?.spot&&spot.y<b.spot.y&&free?.visibility>.6&&t-this.lastSwing>2.5&&
-       Math.hypot((wrist.x-free.x)*aspect,wrist.y-free.y)<torso&&
-       Math.hypot(hx-b.hx,hy-b.hy)<.25*torso){
+    if(spot?.linked&&b?.spot&&spot.y<b.spot.y&&nearHands&&stable&&t-this.lastSwing>2.5){
       const travel=Math.hypot(spot.x-b.spot.x,spot.y-b.spot.y)
       release=travel>.4*torso&&travel>(t-b.t)*7*torso&&
-        b.spot.y+area.top/area.height>shoulder+.55*torso&&
+        b.spot.y>shoulder+.55*torso&&
         this.flight.some(q=>q.spot&&q.t<b.t&&t-q.t<=.15&&q.free?.visibility>.6&&
           Math.hypot((free.x-q.free.x)*aspect,free.y-q.free.y)>.2*torso)
     }
-    this.flight.push({t,spot,free,hx,hy})
-    if(a?.spot&&b?.spot){
+    this.flight.push({t,spot,free,hx,hy,hidden:wrist.visibility<.38})
+    if(a?.spot&&b?.spot&&b.t-a.t<=.10){
+      // A single missing sample may interrupt a rise. Never join distant
+      // objects or infer a turn from an unlinked observation.
       const dx=b.spot.x-a.spot.x,dy=b.spot.y-a.spot.y
-      moving=Math.hypot(dx,dy)>.2*torso
-      turned=moving&&spot&&dx*(spot.x-b.spot.x)+dy*(spot.y-b.spot.y)<0
+      const distance=Math.hypot(dx,dy)
+      moving=distance>.2*torso&&distance<torso*flightLimit(b.t-a.t)
+      turned=moving&&b.spot.linked&&spot?.linked&&dx*(spot.x-b.spot.x)+dy*(spot.y-b.spot.y)<0
     }
-    return {spot,turned,flight:turned||(moving&&!spot),release}
+    const path=this.yellow.points
+    const start=path[0]
+    // A front-facing pose can hide the racket arm at full extension. Look
+    // for a fast pass by the outstretched visible hand and a moving torso.
+    const speed=path.length>=3?Math.hypot(point.x-start.x,point.y-start.y)/(t-start.t)/torso:0
+    const reach=speed>9&&wrist.visibility<.65&&b?.hidden&&free?.visibility>.65&&
+      Math.abs(free.x*aspect-sx)>.7*torso&&Math.abs(free.y-shoulder)<torso&&
+      Math.hypot(start.x-free.x*aspect,start.y-free.y)<1.35*torso&&
+      path.some(q=>Math.hypot(q.x-free.x*aspect,q.y-free.y)<.8*torso)&&
+      this.flight.some(q=>q.t>=start.t&&Math.hypot(q.hx-hx,q.hy-hy)>.10*torso)
+    // A compact serve can take several frames to clear the player's hands.
+    if(stable&&speed>6&&t-this.lastSwing>2.5&&free?.visibility>.6&&
+       start.y>shoulder+.45*torso&&point.y<start.y-.55*torso&&
+       Math.hypot(start.x-wrist.x*aspect,start.y-wrist.y)<torso&&
+       Math.hypot(point.x-free.x*aspect,point.y-free.y)<torso&&
+       this.flight.some(q=>q.t>=start.t&&q.free?.visibility>.6&&
+         Math.hypot((q.free.x-free.x)*aspect,q.free.y-free.y)>.2*torso))release=true
+    return {spot,turned,flight:turned||(moving&&!spot),reach,release}
   }
   update(t,pose,side,aspect,area,pixels){
     const right=side==='right'
@@ -64,16 +128,21 @@ class SwingDetector {
     const prev=this.history.at(-1)
     if(prev&&t<=prev.t)this.reset()
     if(prev&&t-prev.t>.34)this.history=[]
-    if(!pose?.[w]||![s,o,23,24].every(i=>pose[i]?.visibility>=.38))return
+    if(!area)this.clearFlight()
+    if(!pose?.[w]||![s,o,23,24].every(i=>pose[i]?.visibility>=.38))return this.clearFlight()
     const reliable=pose[w]?.visibility>=.38
     const mx=i=>(pose[i].x+pose[i+1].x)*aspect/2
     const my=i=>(pose[i].y+pose[i+1].y)/2
     const torso=Math.hypot(mx(11)-mx(23),my(11)-my(23))
-    if(torso<.035)return
-    const {spot,turned,flight,release}=area?
-      this.shuttle(t,pose[w],pose[right?15:16],torso,mx(23),my(23),my(11),area,pixels):{}
+    if(torso<.035)return this.clearFlight()
+    const {spot,turned,flight,reach,release}=area?
+      this.shuttle(t,pose[w],pose[right?15:16],torso,mx(23),my(23),mx(11),my(11),area,pixels):{}
     if(release){
       this.candidates=['Other swings','Serves']
+      return this.trigger(t)
+    }
+    if(reach&&t-this.lastSwing>.55){
+      this.candidates=['Other swings']
       return this.trigger(t)
     }
     if(!reliable)return
@@ -100,6 +169,9 @@ class SwingDetector {
       // Short service actions can finish below the shoulders.
       const launch=serviceReady&&my(23)-my(11)>.8*torso&&p.y>1&&sample.y>.35&&dy<-.45&&dt<=.2&&travel/dt>=3.6
       const brisk=travel>=.85&&travel/dt>=3.6
+      // Ignore the early lift of the racket when the shuttle is still above the torso.
+      if(!launch&&!flight&&spot&&spot.y<pose[w].y-.65*torso&&
+         dy<-.38&&sample.y>-.35&&Math.abs(spot.x-mx(11))<.7*torso)continue
       const assisted=(spot&&brisk)||(flight&&travel>=(turned ? .2 : .35)&&travel/dt>=1.6)
       if(travel>4.8||(!assisted&&!launch&&!brisk))continue
       // Loading the racket behind the head can fire before the actual stroke.
@@ -112,7 +184,10 @@ class SwingDetector {
       if(kind){
         // Broad candidates only. A single overhead can be a drop or smash.
         this.candidates=[kind]
-        if(kind!=='Smash attempts'&&sample.raised&&sample.y<-.55&&travel/dt>=7)
+        const highContact=spot&&spot.y<my(11)-1.2*torso&&sample.y<-.28
+        const downswing=area&&this.history.some(q=>q.raised&&q.y<-.35&&t-q.t<.18&&
+          sample.y-q.y>.8&&sample.y-q.y>Math.abs(sample.x-q.x))
+        if(kind!=='Smash attempts'&&(sample.raised&&(sample.y<-.55&&travel/dt>=7||highContact&&brisk)||downswing))
           this.candidates.push('Smash attempts')
         if(p.y<-.35 && dy>.4 && travel/dt<10)this.candidates.push('Drops')
         if(quiet&&p.y>.45&&sample.y>0&&dy<.25&&my(23)-my(11)>.8*torso)this.candidates.push('Serves')
