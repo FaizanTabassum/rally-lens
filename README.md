@@ -2,22 +2,22 @@
 
 Rally Lens is an open-source badminton tracker. Follow a player, find possible swings and review short replays to see which shots the player used.
 
-## Get Rally Lens for Android 0.22.0
+## Get Rally Lens for Android 0.23.0
 
 | Setup | Download |
 | --- | --- |
-| Phone only, including updates to Preview | [Preview APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.22.0/RallyLens-0.22-Preview.apk) |
-| Phone paired with a Wear OS watch | [Phone APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.22.0/RallyLens-0.22-Phone.apk) and [Watch APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.22.0/RallyLens-0.22-Watch.apk) |
+| Phone only, including updates to Preview | [Preview APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.23.0/RallyLens-0.23-Preview.apk) |
+| Phone paired with a Wear OS watch | [Phone APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.23.0/RallyLens-0.23-Phone.apk) and [Watch APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.23.0/RallyLens-0.23-Watch.apk) |
 
-These are signed debug builds for testing. Choose one row and update the same app you used previously to keep your local history. If signatures conflict, back up your data before uninstalling. [SHA-256 checksums](https://github.com/FaizanTabassum/rally-lens/blob/main/downloads/0.22.0/SHA256SUMS)
+These are signed debug builds for testing. Choose one row and update the same app you used previously to keep your local history. If signatures conflict, back up your data before uninstalling. [SHA-256 checksums](https://github.com/FaizanTabassum/rally-lens/blob/main/downloads/0.23.0/SHA256SUMS)
 
-**New in 0.22** — During imports the tracker uses foot position and movement to look for a missing player in a closer view. The retrained shot model also uses arm and wrist motion. In our tests the tracker recovered more frames in the opening rally sequence, but the number of marked smashes flagged in both recordings stayed the same.
+**New in 0.23** — The phone checks for compact serves and stretched returns, and uses foot position to help track players in doubles. In 44 practice excerpts, it matched 51 of 63 contacts, up from 47. Tournament results stayed at 18 of 62. For a second look at a swing, export a request to a Mac with the [video review models](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/android/README.md#video-review-on-a-mac) installed. You decide which suggestions to confirm.
 
 **Import video** on Home lets you choose a saved match. Tap **Open video**, seek to the rally, then tap your player’s number. Or use **Set up match** for the live camera. Analysis runs on the phone. Rally Lens fetches pose detection assets online and keeps the video on your device.
 
 Leave playback on **Auto** for the first run. It starts at half speed and slows down if the phone is skipping too much of each swing. The selected number stays reserved when the tracker loses sight of you. **Searching** means the video is still playing and counting has paused.
 
-Check **Smashes** under **Shot review** for overhead attempts. A jump or fast downswing can also be a clear, drop or missed contact. The app flags these for review. [See the 0.22 test results and limitations](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/android/README.md#022-import-checks).
+Check **Smashes** under **Shot review** for overhead attempts. A jump or fast downswing can also be a clear, drop or missed contact. The app flags these for review. [See the 0.23 test results and limitations](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/android/README.md#023-import-checks).
 
 ## Watch the tracker
 
@@ -42,7 +42,7 @@ Watch the player in red shoes lift the shuttle, then move forward for a push. Mi
 
 Your player keeps the same number during an exit. The app pauses counting and looks for a confident match when they return. Review swing estimates, confirm shots and open the lift recovery drill from the new dashboard. The examples above show an earlier tracker.
 
-[Import guide](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/android/README.md#import-a-video) · [Tracking tests and limitations](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/android/README.md#022-import-checks) · [Android and Wear OS source](https://github.com/FaizanTabassum/rally-lens/tree/feature/training-loop)
+[Import guide](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/android/README.md#import-a-video) · [Tracking tests and limitations](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/android/README.md#023-import-checks) · [Android and Wear OS source](https://github.com/FaizanTabassum/rally-lens/tree/feature/training-loop)
 
 ## Choose a starting point
 
