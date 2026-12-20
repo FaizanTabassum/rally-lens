@@ -35,16 +35,115 @@ function summarize({duration,events}){
   const peak=Math.max(...totals)
   return {step,bins,counts,totals,peak,best:totals.indexOf(peak)}
 }
-if(typeof module!=='undefined')module.exports={Match,summarize}
+// Calendar days stay aligned to the phone's local time across daylight saving changes.
+function recentActivity(games,today=new Date()){
+  const days=Array.from({length:7},(_,i)=>({
+    date:new Date(today.getFullYear(),today.getMonth(),today.getDate()-6+i),swings:0
+  }))
+  let duration=0,count=0
+  for(const game of games){
+    const matchDay=new Date(game.date).toDateString()
+    const day=days.find(d=>d.date.toDateString()===matchDay)
+    if(!day)continue
+    day.swings+=game.events.length
+    duration+=game.duration
+    count++
+  }
+  return {days,duration,count}
+}
+if(typeof module!=='undefined')module.exports={Match,summarize,recentActivity}
 else {
   const historyKey='rally.matches.1'
   const get=id=>document.getElementById(id)
   let games=[],failed=false
   try{games=JSON.parse(localStorage.getItem(historyKey)||'[]')}catch{failed=true}
   const historyButton=get('historyBtn'),panel=get('report'),picker=get('picker')
-  historyButton.hidden=!games.length
+  const pages=[
+    ['homeTab','dashboard','Rally Lens'],
+    ['matchesTab','matches','Matches'],
+    ['coachTab','coaching','Coach']
+  ]
+  function navigate(tab){
+    for(const [id,page,title] of pages){
+      get(page).hidden=id!==tab
+      if(id===tab){
+        get(id).setAttribute('aria-current','page')
+        get('pageTitle').textContent=title
+      }else get(id).removeAttribute('aria-current')
+    }
+    if(tab==='matchesTab')activity()
+    get('pages').scrollTop=0
+  }
+  for(const [id] of pages)get(id).onclick=()=>navigate(id)
+  get('coachLink').onclick=()=>navigate('coachTab')
+  get('firstMatch').onclick=()=>window.replays.choose()
+  get('drill').onclick=()=>window.replays.choose(true)
+  const matchDate=game=>(Number.isFinite(game.videoStart)?'Video · ':'')+new Date(game.date).toLocaleString(undefined,
+    {day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})
+  function matchLink(game,index,detail,icon="history"){
+    const link=document.createElement('button')
+    link.className='card link'
+    link.innerHTML='<span class="badge"><svg class="icon" aria-hidden="true"><use href="#'+
+      icon+'"/></svg></span><span>'+matchDate(game)+
+      '<small>'+detail+'</small></span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>'
+    link.onclick=()=>open(index)
+    return link
+  }
+  function activity(){
+    const {days,duration,count}=recentActivity(games)
+    get('activity').hidden=!count
+    if(!count)return
+    get('weekTotal').textContent=matchClock(duration)+' played · '+count+(count===1?' match':' matches')
+    const max=Math.max(1,...days.map(d=>d.swings))
+    get('weekBars').innerHTML=days.map(({date,swings})=>
+      '<div><b>'+swings+'</b><i class="'+(swings?'':'zero')+'" style="height:'+Math.round(68*swings/max)+'px"></i>'+
+      date.toLocaleDateString(undefined,{weekday:'short'})+'</div>').join('')
+  }
+  function dashboard(){
+    const game=games[0]
+    historyButton.hidden=get('latest').hidden=!game
+    get('welcome').hidden=get('emptyMatches').hidden=!!game
+    get('pastDrills').hidden=true
+    get('recent').hidden=get('historyLimit').hidden=!game
+    if(!get('matches').hidden)activity()
+    if(!game)return
+    const total=game.events.length
+    get('lastDate').textContent=matchDate(game)
+    get('lastCount').textContent=total
+    get('lastDuration').textContent=matchClock(game.duration)+' played'
+    get('lastCoverage').textContent='Visible '+(game.duration?Math.round(game.tracked/game.duration*100):0)+'%'
+    // Each arc is a fraction of detected movements, independent of reviewed shot labels.
+    let offset=0
+    get('lastMix').innerHTML=summarize(game).counts.map((n,i)=>{
+      const arc=get('arc'+i),pct=total?100*n/total:0
+      arc.style.strokeDasharray=(pct===100?pct:Math.max(pct*.6,pct-1))+' 100'
+      arc.style.strokeDashoffset=-offset
+      arc.style.display=n?'':'none'
+      offset+=pct
+      return '<div class="legend"><i class="tone'+i+'"></i>'+strokes[i]+'<b>'+n+'</b></div>'
+    }).join('')
+    const drills=[]
+    get('matchList').replaceChildren(...games.map((g,index)=>{
+      const detail=g.events.length+' swings · '+matchClock(g.duration)
+      if(!g.reviewFirst&&g.picks?.includes('Lift recovery')){
+        const {count}=RecoveryCoach.review(g.clips||[])
+        const progress=count<3?count+' of 3 lifts confirmed':count+' lifts · Drill ready'
+        if(!drills.length)get('nextCue').textContent=progress
+        drills.push(matchLink(g,index,progress,'footwork'))
+      }
+      return matchLink(g,index,detail+(g.reviewFirst?' · Side view':''))
+    }))
+    if(!drills.length)get('nextCue').textContent='Try a footwork drill'
+    get('pastDrills').hidden=!drills.length
+    get('drillList').replaceChildren(...drills)
+  }
+  dashboard()
   function render(index){
     const game=games[index],{duration,tracked,events}=game
+    const imported=Number.isFinite(game.videoStart)
+    get('sourceNote').hidden=!imported
+    get('sourceNote').textContent=imported?'Video from '+matchClock(game.videoStart)+' to '+
+      matchClock(game.videoStart+duration)+' · Replay times refer to the original video.':''
     get('jump').hidden=!game.picks?.length
     get('jump').textContent='Replays ('+(game.clips||[]).length+')'
     const shots=(game.shots||[]).slice()
@@ -78,24 +177,40 @@ else {
     get('saveNote').textContent=failed?'Storage unavailable. This report may disappear when you close the app.':'Last 10 matches saved on this phone.'
   }
   get('jump').onclick=()=>get('highlights').scrollIntoView({block:'start'})
-  function open(){
-    picker.replaceChildren(...games.map((g,i)=>new Option(new Date(g.date).toLocaleString(),String(i))))
-    picker.selectedIndex=0
-    render(0);panel.hidden=false;panel.scrollTop=0
+  function open(index){
+    picker.replaceChildren(...games.map((g,i)=>new Option(matchDate(g),String(i))))
+    picker.selectedIndex=index
+    get('home').inert=true
+    render(index);panel.hidden=false;panel.scrollTop=0
   }
-  picker.onchange=()=>render(picker.selectedIndex)
-  historyButton.onclick=open
-  get('closeReport').onclick=()=>{window.replays.stopPlayer();panel.hidden=true}
+  picker.onchange=()=>{render(picker.selectedIndex);panel.scrollTop=0}
+  historyButton.onclick=()=>open(0)
+  get('closeReport').onclick=()=>{window.replays.stopPlayer();panel.hidden=true;get('home').inert=false}
+  window.rallyBack=()=>{
+    if(!get('live').hidden){
+      if(!match||confirm('End this match and see the report?'))window.stopPractice()
+    }else if(!get('options').hidden)get('cancelOptions').onclick()
+    else if(!panel.hidden){
+      if(get('closeReport').disabled)return true
+      if(!get('screen').hidden)window.replays.stopPlayer()
+      else get('closeReport').onclick()
+    }else if(get('dashboard').hidden)navigate('homeTab')
+    else return false
+    return true
+  }
+  function persist(){
+    try{localStorage.setItem(historyKey,JSON.stringify(games));failed=false}catch{failed=true}
+    dashboard()
+  }
   window.clipsChanged=game=>{
     if(!games.includes(game))return
-    try{localStorage.setItem(historyKey,JSON.stringify(games));failed=false}catch{failed=true}
+    persist()
     if(!panel.hidden&&games[picker.selectedIndex]===game)render(picker.selectedIndex)
   }
   window.saveMatch=game=>{
     if(games.length>=10)window.replays.expire(games[9])
     games=[game,...games].slice(0,10)
-    try{localStorage.setItem(historyKey,JSON.stringify(games));failed=false}catch{failed=true}
-    historyButton.hidden=false;open()
+    persist();open(0)
   }
   window.replays.restore(games)
 }

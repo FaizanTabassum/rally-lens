@@ -1,9 +1,11 @@
 # Rally Lens on Wear OS
 
-Use the paired 0.10 APKs. Both use dev.rallylens and must share a signing certificate.
+Use the paired 0.20 APKs. Both use dev.rallylens and must share a signing certificate.
 The standalone watch recorder requires both sensors. Wear the watch on the racket wrist.
 Tap the wrist selector, then Start match. The ongoing notification returns to the recorder.
-End match closes a compressed CSV in private storage. The app requests 100 Hz from each
+Tap **End match**, then **End and save** to finish the recording. **Keep playing**
+or Back returns to the counter without interrupting the recording. The watch keeps
+the compressed CSV in private storage. The app requests 100 Hz from each
 sensor. Actual timestamps and intervals are in nanoseconds. A and G denote accelerometer
 (including gravity, m/s²) and gyro (rad/s). The first comment contains device, wrist,
 display rotation, epoch and monotonic origin. The final comment summarizes the session.

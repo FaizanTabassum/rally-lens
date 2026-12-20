@@ -20,11 +20,20 @@ const env=vm.createContext({window:win,Option:class{},matchClock:String,localSto
    }}}
    queueMicrotask(()=>r.onsuccess());return r
  }}})
-vm.runInContext(fs.readFileSync(__dirname+'/assets/replay.js','utf8'),env)
+for(const file of ['recovery','replay'])vm.runInContext(fs.readFileSync(__dirname+'/assets/'+file+'.js','utf8'),env)
 async function test(){
  const api=win.replays,g={date:123}
  api.choose()
  assert(get('pick0').checked)
+ get('saveClips').checked=false;get('saveClips').onchange()
+ get('startReplay').onclick()
+ const statsOnly={}
+ api.begin(statsOnly)
+ assert.equal(statsOnly.picks.length,0)
+ api.finish(statsOnly)
+ api.choose()
+ assert(!get('saveClips').checked && get('pick0').checked)
+ get('saveClips').checked=true;get('saveClips').onchange()
  get('startReplay').onclick()
  api.begin(g)
  for(let i=0;i<50;i++){
@@ -38,6 +47,10 @@ async function test(){
  win.clipsChanged=api.render
  api.render(g)
  const row=i=>get('clipList').children[i].children
+ g.videoStart=63;api.render(g)
+ assert.match(row(0)[0].textContent,/^65 · /,"use original video time in clip title")
+ delete g.videoStart;api.render(g)
+ assert.match(row(0)[0].textContent,/^2 · /)
  await row(0)[1].onclick()
  assert.equal(get('still').src,'playback')
  get('jumpSwing').onclick()
@@ -121,7 +134,7 @@ async function test(){
  assert.equal(get('clipList').children.length,0)
  get('clipFilters').children[3].onclick()
  assert.equal(row(1)[0].value,'push')
- api.choose();get('sideRecord').checked=false;get('startReplay').onclick()
+ api.choose();get('saveClips').checked=false;get('startReplay').onclick()
  const stats={}
  api.begin(stats)
  assert.equal(stats.picks.length,0)
@@ -130,7 +143,13 @@ async function test(){
  get('cameraView').value='rear';get('cameraView').onchange()
  assert(get('pick0').checked)
  assert(!get('pick5').checked)
- get('pick0').checked=false;get('pick8').checked=true
+ assert(!get('saveClips').checked && get('rearPicks').hidden)
+ get('saveClips').checked=true;get('saveClips').onchange()
+ assert(!get('rearPicks').hidden)
+ get('pick0').checked=false;get('pick0').onchange()
+ assert(get('startReplay').disabled)
+ get('pick8').checked=true;get('pick8').onchange()
+ assert(!get('startReplay').disabled)
  get('startReplay').onclick()
  const onlyBlock={date:1700000000002}
  api.begin(onlyBlock)
@@ -143,6 +162,37 @@ async function test(){
  api.finish(onlyBlock);await doneBlock
  assert.equal(onlyBlock.clips.length,1)
  assert.equal(onlyBlock.clips[0].shot,'block')
+ // A delayed recovery can save a clip on its own. Predictions cannot unlock advice.
+ api.choose();get('pick8').checked=false;get('pick11').checked=true
+ get('startReplay').onclick()
+ const practice={date:1700000000003}
+ api.begin(practice)
+ const results=[]
+ for(let i=0;i<180;i++){
+   api.capture({videoWidth:640,videoHeight:360},i/10)
+   if(i%40===20){
+     const r={index:results.length,shot:'lift'}
+     results.push(r);api.mark(i/10,i/10,{candidates:['Other swings']},null,r)
+   }
+   if(i%40===32&&i<150)results.at(-1).recovery={selection:1,halfMs:i===32?800:null,narrowMs:400}
+ }
+ const doneCoach=new Promise(resolve=>win.clipsChanged=resolve)
+ api.finish(practice);await doneCoach
+ assert.equal(practice.clips.length,3)
+ win.clipsChanged=api.render
+ api.render(practice)
+ assert.match(get('recoveryTitle').textContent,/0 of 3/)
+ get('recoveryOpen').onclick()
+ assert.match(get('clipList').children[1].textContent,/0.80 s/)
+ for(const i of [2,5,8])await row(i)[3].onclick()
+ assert.match(get('recoveryTitle').textContent,/1 of 3 lifts/)
+ assert.match(get('recoveryCue').textContent,/six lifts/)
+ row(2)[0].value='no hit';await row(2)[3].onclick()
+ assert.match(get('recoveryTitle').textContent,/2 of 3/)
+ assert(!get('recoveryCue').textContent.includes('six lifts'))
+ api.render(sideGame)
+ assert(get('recovery').hidden)
+ console.log('Opt-in coaching, review, retraction and side-view isolation passed')
  console.log('Camera view, replay filters, alternatives and manual submission passed')
  console.log('Mobile label and pose-only review passed')
  console.log('Replay storage, playback, export failure/retry and confirmed deletion passed')

@@ -13,7 +13,7 @@ LABELS = set("block|clear|cross-net|drive|drop|lift|long serve|net kill|net shot
 SPLITS = ("train","val","test")
 
 
-def clip(path, contact, crop, frames=16):
+def clip(path, contact, crop, frames=16, size=256):
     """Sample a constant-rate video around contact. Crop is normalized xyxy."""
     import cv2
     cap=cv2.VideoCapture(str(path))
@@ -40,7 +40,7 @@ def clip(path, contact, crop, frames=16):
             a,b=roi.shape[:2];n=max(a,b)
             square=np.zeros((n,n,3),np.uint8)
             square[(n-a)//2:(n-a)//2+a,(n-b)//2:(n-b)//2+b]=roi
-            result.append(cv2.cvtColor(cv2.resize(square,(256,256)),cv2.COLOR_BGR2RGB))
+            result.append(cv2.cvtColor(cv2.resize(square,(size,size)),cv2.COLOR_BGR2RGB))
         return np.stack(result)
     finally:
         cap.release()
@@ -54,7 +54,11 @@ class Encoder:
         source=str(local or MODEL)
         kwargs=dict(local_files_only=True) if local else dict(revision=REVISION)
         self.processor=AutoVideoProcessor.from_pretrained(source,**kwargs)
-        self.model=AutoModel.from_pretrained(source,**kwargs,attn_implementation='sdpa').eval().requires_grad_(False).to(device)
+        model,info=AutoModel.from_pretrained(source,**kwargs,attn_implementation='sdpa',output_loading_info=True)
+        for key in ('missing_keys','unexpected_keys','mismatched_keys','error_msgs'):
+            if info.get(key):
+                raise ValueError(f'Incomplete V-JEPA checkpoint {key}: {info[key][:3]}')
+        self.model=model.eval().requires_grad_(False).to(device)
         self.device=device
 
     def __call__(self,frames):
@@ -62,7 +66,8 @@ class Encoder:
             video=self.torch.from_numpy(frames).permute(0,3,1,2).contiguous()
             batch=self.processor(video,return_tensors='pt')
             tokens=self.model.get_vision_features(batch['pixel_values_videos'].to(self.device))
-            feature=tokens.mean(dim=1)[0].float().cpu().numpy()
+            from research.distilled import pooled_feature
+            feature,self.channel_share=pooled_feature(tokens)
             if feature.shape!=(1024,) or not np.isfinite(feature).all():
                 raise ValueError("Invalid embedding")
             return feature
@@ -96,7 +101,7 @@ def manifest(path):
     return rows
 
 
-def benchmark(inputs,y,split,out):
+def benchmark(inputs,y,split,out,model=MODEL,revision=REVISION):
     from sklearn.linear_model import LogisticRegression
     from inspect import signature
     use_alpha="alpha" in signature(LogisticRegression).parameters
@@ -106,6 +111,7 @@ def benchmark(inputs,y,split,out):
     labels=np.unique(y[train])
     out.mkdir(exist_ok=True,parents=True)
     results={}
+    probabilities={}
     for kind,x in inputs.items():
         scale=StandardScaler().fit(x[train])
         z=scale.transform(x)
@@ -115,6 +121,8 @@ def benchmark(inputs,y,split,out):
             head=LogisticRegression(**reg,class_weight='balanced',max_iter=2000).fit(z[train],y[train])
             score=f1_score(y[val],head.predict(z[val]),labels=labels,average='macro',zero_division=0)
             if score>best:best,chosen,chosen_c=score,head,c
+        if kind in ('video','pose'):
+            probabilities[kind]=chosen.predict_proba(z)
         pred=chosen.predict(z[test])
         results[kind]=dict(C=chosen_c,validation_macro_f1=best,
             accuracy=accuracy_score(y[test],pred),macro_f1=f1_score(y[test],pred,average='macro'),
@@ -122,7 +130,23 @@ def benchmark(inputs,y,split,out):
             confusion=confusion_matrix(y[test],pred,labels=labels).tolist())
         np.savez_compressed(out/(kind+'.npz'),mean=scale.mean_,scale=scale.scale_,
                             weights=chosen.coef_,bias=chosen.intercept_,labels=labels)
-    report=dict(model=MODEL,revision=REVISION,classes=labels.tolist(),
+    if len(probabilities)==2:
+        # Choose the video contribution on validation clips only.
+        def blend(weight):
+            p=weight*probabilities['video']+(1-weight)*probabilities['pose']
+            return labels[p.argmax(axis=1)]
+
+        def score(weight):
+            return f1_score(y[val],blend(weight)[val],labels=labels,average='macro',zero_division=0)
+
+        weight=max((.5,.25,.75,0.,1.),key=score)
+        pred=blend(weight)[test]
+        results['late_fusion']=dict(video_weight=weight,validation_macro_f1=score(weight),
+            accuracy=accuracy_score(y[test],pred),
+            macro_f1=f1_score(y[test],pred,labels=labels,average='macro',zero_division=0),
+            per_class=classification_report(y[test],pred,zero_division=0,output_dict=True),
+            confusion=confusion_matrix(y[test],pred,labels=labels).tolist())
+    report=dict(model=model,revision=revision,classes=labels.tolist(),
                 counts={s:int(sum(split==s)) for s in SPLITS},results=results)
     (out/'metrics.json').write_text(json.dumps(report,indent=2))
     return report
@@ -135,12 +159,27 @@ def main():
     cli.add_argument('--contact',type=float,default=1.)
     cli.add_argument('--crop',nargs=4,type=float,default=(0,0,1,1))
     cli.add_argument('--local',type=Path,help='Existing pinned checkpoint directory')
+    cli.add_argument('--vjepa21-repo',type=Path,help='Local Meta vjepa2 source, with --local pointing to the distilled ViT-L .pt file')
     cli.add_argument('--device',default='cpu',choices=['cpu','mps','cuda'])
     cli.add_argument('--out',type=Path,default=Path('data/probe'))
     args=cli.parse_args()
+    size,model,revision=256,MODEL,REVISION
+    if args.vjepa21_repo:
+        from research.distilled import DistilledEncoder,NAME
+        if not args.local or not args.local.is_file():
+            cli.error('V-JEPA 2.1 requires --local vjepa2_1_vitl_dist_vitG_384.pt')
+        with args.local.open('rb') as f:
+            revision=hashlib.file_digest(f,'sha256').hexdigest()
+        size,model=384,NAME
+        args.out=args.out/'vjepa21'/revision[:16]
+    def make_encoder():
+        if args.vjepa21_repo:
+            return DistilledEncoder(args.vjepa21_repo,args.local,args.device)
+        return Encoder(args.local,args.device)
     if args.smoke:
-        x=Encoder(args.local,args.device)(clip(args.smoke,args.contact,args.crop))
-        print(f'Encoder smoke test: {x.size} features, norm {np.linalg.norm(x):.3f}')
+        encoder=make_encoder()
+        x=encoder(clip(args.smoke,args.contact,args.crop,size=size))
+        print(f'{model}: {x.size} features, norm {np.linalg.norm(x):.3f}, largest channel {encoder.channel_share:.2%} of energy')
         return
     if not args.manifest:cli.error('Supply a manifest or --smoke')
     rows=manifest(args.manifest)
@@ -149,11 +188,11 @@ def main():
     vectors=[];poses=[];encoder=None
     for r in rows:
         video=r['video']
-        key=(REVISION,'v1-16',str(args.local),str(video),video.stat().st_mtime_ns,r['contact'],r['crop'])
+        key=(model,revision,'norm-check-v2-16',size,str(args.local),str(video),video.stat().st_mtime_ns,r['contact'],r['crop'])
         p=cache/(hashlib.sha256(repr(key).encode()).hexdigest()+'.npy')
         if not p.exists():
-            if encoder is None:encoder=Encoder(args.local,args.device)
-            x=encoder(clip(video,r['contact'],r['crop']))
+            if encoder is None:encoder=make_encoder()
+            x=encoder(clip(video,r['contact'],r['crop'],size=size))
             np.save(p,x)
         vectors.append(np.load(p,allow_pickle=False))
         if r['pose']:
@@ -164,7 +203,7 @@ def main():
     if poses:
         inputs['pose']=np.stack(poses)
         inputs['fusion']=np.column_stack((inputs['video'],inputs['pose']))
-    report=benchmark(inputs,np.array([r['shot'] for r in rows]),np.array([r['split'] for r in rows]),args.out)
+    report=benchmark(inputs,np.array([r['shot'] for r in rows]),np.array([r['split'] for r in rows]),args.out,model,revision)
     for k,v in report['results'].items():print(k,'test macro F1',round(v['macro_f1'],4))
 
 

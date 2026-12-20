@@ -1,6 +1,17 @@
 # Rally Lens
 
-Rally Lens helps badminton players review a match. Set a phone behind the court, tap the player to follow, then check the swing timeline and correct the replays. A Wear OS watch can record wrist motion during the same game.
+Rally Lens helps badminton players review a match. Import a recording or set a phone behind the court, tap the player to follow, then check the swing timeline and correct the replays. A Wear OS watch can record wrist motion during the same game.
+
+## Get Rally Lens for Android 0.20.0
+
+| Setup | Download |
+| --- | --- |
+| Phone only, including updates to Preview | [Preview APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.20.0/RallyLens-0.20-Preview.apk) |
+| Phone paired with a Wear OS watch | [Phone APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.20.0/RallyLens-0.20-Phone.apk) and [Watch APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.20.0/RallyLens-0.20-Watch.apk) |
+
+These are signed debug builds for testing. Choose one row and update the same app you used previously to keep your local history. If signatures conflict, back up your data before uninstalling. [SHA-256 checksums](https://github.com/FaizanTabassum/rally-lens/blob/main/downloads/0.20.0/SHA256SUMS)
+
+**Import video** on Home lets you choose a saved match. Tap **Open video**, seek to the rally, then tap your player’s number. Or use **Set up match** for the live camera. Analysis runs on the phone. Rally Lens fetches pose detection assets online and keeps the video on your device.
 
 ## Watch the tracker
 
@@ -21,16 +32,16 @@ Watch the player in red shoes lift the shuttle, then move forward for a push. Mi
 
 *Half-speed practice footage processed with the Android detector in a desktop simulation. Shot names were added by hand. Faces are blurred and audio is removed.*
 
-**Android preview 0.15** adds a live amber trail for possible yellow shuttles. Tap an unnumbered player’s chest, then their number to track them in the blue box. The tracker pauses when players overlap and can pick up the selected player again after they separate. See [Android setup](android/README.md) and [timing and smash review results](android/README.md#phase-21-shuttle-tracking-and-smash-review).
+**Android 0.20** opens on a dashboard with your latest match. Choose **Matches** for the last seven days of activity or **Coach** for [lift recovery coaching](android/README.md). Use a fixed rear camera, select **Lift recovery** and confirm three lifts from one player selection. Review how your stance changed and where you moved after each lift. The app suggests a six-feed drill to practise the next shot. The focus box also has an optional white shuttle trail.
 
 ## Try the apps
 
-**Paired build · Android and Wear OS 0.10**
+**Paired build · Android and Wear OS 0.20**
 Start the phone and watch separately. Watch recordings transfer to the phone after play. The app still needs live testing for doubles, wrist timing and shot accuracy.
 
 | Goal | Where to start |
 | --- | --- |
-| Use the camera and review highlights | [Phone setup](android/README.md) |
+| Import a video or use the camera | [Phone setup](android/README.md) |
 | Record wrist motion and export a CSV | [Paired phone and watch build](wear/README.md) |
 | Track the shuttle, check serves and review stroke suggestions | [Desktop auto-labeling](research/AUTO_LABEL.md) |
 | Review automatic rallies, footwork and joint angles | [Desktop session coaching](research/AUTOMATIC_COACH.md) |
@@ -39,7 +50,7 @@ Start the phone and watch separately. Watch recordings transfer to the phone aft
 | Train with phone corrections | [Personal training](MOBILE_TRAINING.md) |
 | Compare video and pose models | [V-JEPA 2 experiment](research/README.md) |
 
-For your first match, choose **All swings**. Tap the player’s chest once the camera opens. If players cross and tracking pauses, tap again. After **End match**, review each clip before saving or deleting it. Use **Unsure** when you cannot see the shot clearly.
+For your first match, choose **All swings**. Tap the number on the player’s chest once the player is visible. Your number stays selected during a crossing or an exit. Wait for automatic recovery, or use **Change player** to choose again. After **End match**, review each clip before saving or deleting it. Use **Unsure** when you cannot see the shot clearly.
 
 ## What happens during a rally?
 
@@ -50,7 +61,7 @@ For your first match, choose **All swings**. Tap the player’s chest once the c
 
 ## How accurate is it?
 
-The phone classifier was tested on **1,775 already-cut shots from six players excluded from training and validation**. The test supplied the hitter and the shot window.
+The default phone classifier was tested on **1,775 already-cut shots from six players excluded from training and validation**. The test supplied the hitter and the shot window.
 
 | Test setting | Shots classified | Accuracy on those shots |
 | --- | ---: | ---: |
@@ -67,4 +78,4 @@ Use separate branches for app, model and data changes. Keep private recordings, 
 
 The [first video experiment](research/README.md) compared pose, video and both together on one recording. We need independent matches before changing the phone model.
 
-[Review shuttle flight, train a temporal model and test the Android preview](research/FLIGHT.md)
+[Local yellow-shuttle analysis and Android preview](research/FLIGHT.md)

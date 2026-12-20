@@ -240,7 +240,7 @@ for(const hz of [15,30])for(const moving of [true,false]){
  assert.equal(result,moving?'Other swings':undefined)
 }
 console.log('Focused crossing, shirt conflict, shuttle trail, reach and overhead replay tests passed')
-const {Match,summarize}=require('./assets/report')
+const {Match,summarize,recentActivity}=require('./assets/report')
 const game=new Match(20)
 game.frame(20,true,'Smash attempts')
 game.frame(20.2,false,'Other swings')
@@ -259,9 +259,9 @@ console.log('Match timing, lost lock, interval boundaries, history data and empt
 const fs=require('node:fs'),vm=require('node:vm'),storage=new Map()
 function boot(){
   const nodes={}
-  const node=id=>nodes[id]??={style:{},getContext:()=>({clearRect(){}}),pause(){},load(){},
+  const node=id=>nodes[id]??={style:{},hidden:['live','options','screen','report','matches','coaching'].includes(id),setAttribute(k,v){this[k]=v},getContext:()=>({clearRect(){}}),pause(){},load(){},
     removeAttribute(){},replaceChildren(...children){this.children=children}}
-  const env=vm.createContext({window:{},document:{getElementById:node,querySelector:s=>node(s.replace(/^#/,''))},
+  const env=vm.createContext({window:{},document:{createElement:()=>({}),getElementById:node,querySelector:s=>node(s.replace(/^#/,''))},
     Option:class{},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
     performance:{now:()=>20000},cancelAnimationFrame(){}})
   const html=fs.readFileSync(__dirname+'/assets/camera.html','utf8')
@@ -300,24 +300,42 @@ const frame=runFocused('trackFrame(engine,.2)')
 assert.equal(frame.pose[0].x,1000/1280)
 assert.equal(frame.pixels,pixels)
 screen.onclick({clientX:20,clientY:180})
+assert(runFocused('match && lock.area && lock.identity && lock.target'),'an accidental tap cannot change player')
+focused.nodes.changePlayer.onclick()
 assert(runFocused('match && !lock.area && !lock.target'))
 runFocused('stopPractice()')
 assert(runFocused('!detail && !match'))
 console.log('Distant player focus, shoe visibility and reset passed')
+const today=new Date(2026,0,3,10)
+const session=(day,n)=>({date:+new Date(2026,0,day,23,59),events:Array(n),duration:60})
+const week=recentActivity([session(3,4),session(3,2),session(-3,3),session(-4,8)],today)
+assert.deepEqual(week.days.map(d=>d.swings),[3,0,0,0,0,0,6])
+assert.equal(week.count,3)
+assert.equal(week.duration,180)
+assert.equal(recentActivity([],today).count,0)
 const first=boot()
+first.nodes.matchesTab.onclick()
+assert(first.nodes.activity.hidden)
+first.nodes.homeTab.onclick()
 vm.runInContext("match=new Match(0);match.frame(1,true,'Backhands');stopPractice()",first.env)
 assert.match(first.nodes.metrics.innerHTML,/Swings<\/small><strong>1</)
 const next=boot()
+next.nodes.matchesTab.onclick()
+assert(!next.nodes.activity.hidden)
+assert.match(next.nodes.weekTotal.textContent,/0:20 played · 1 match$/)
+next.nodes.homeTab.onclick()
 next.nodes.historyBtn.onclick()
 assert.equal(next.nodes.bars.innerHTML,first.nodes.bars.innerHTML)
 assert.equal(next.nodes.metrics.innerHTML,first.nodes.metrics.innerHTML)
 for(let i=0;i<11;i++)next.env.window.saveMatch(new Match(0).finish(40))
 assert.equal(next.nodes.picker.children.length,10)
 console.log('WebView script integration, report reload and history cap passed')
-vm.runInContext('live(true)',next.env)
+vm.runInContext("live(true);tracking('Tracking');tracking('Paused')",next.env)
+assert.equal(next.nodes.tracking.className,'paused')
 assert(next.nodes.home.hidden && next.nodes.video.hidden && !next.nodes.live.hidden)
 vm.runInContext('stopPractice()',next.env)
 assert(!next.nodes.home.hidden && next.nodes.live.hidden)
+assert.equal(next.nodes.tracking.textContent,'Setup')
 const ReplayBuffer=require('./assets/replay')
 const buffer=new ReplayBuffer(['Smash attempts','Serves'])
 for(let i=0;i<=50;i++){
@@ -390,3 +408,217 @@ vm.runInContext('pauseTracking(1.3)',next.env)
 assert.equal(vm.runInContext('net.waiting.length',next.env),0)
 vm.runInContext('net.waiting.push({t:2,result:{}});lock.clear();pauseTracking(2.01)',next.env)
 assert.equal(vm.runInContext('net.waiting.length',next.env),0)
+
+// Keep the selected number through detector reordering, a long absence, a
+// teammate standing at the last location and a return elsewhere on court.
+{
+ const lock=new Lock(),navy=[25,45,100],gold=[230,170,30]
+ const kit=(...parts)=>{
+   const data=new Uint8ClampedArray(100*100*4)
+   for(const [x,rgb] of parts)for(let y=0;y<100;y++)for(let i=x-8;i<x+8;i++)data.set([...rgb,255],(y*100+i)*4)
+   return {width:100,height:100,data}
+ }
+ const see=(t,people,view)=>lock.update(people,t,1,null,view)
+ const team=kit([30,navy],[70,gold])
+ see(0,[a,b],team)
+ see(.04,[b,a],team)
+ assert.deepEqual(lock.people.map(q=>q.number),[2,1])
+ assert(lock.select(.3,.6));assert.equal(lock.identity.number,1)
+ assert.equal(see(.1,[a,b],team),a)
+ assert.equal(see(.2,[a],kit([30,gold])),undefined)
+ see(.85,[])
+ assert(lock.lost&&lock.identity&&!lock.target)
+ for(const t of [3,3.1,3.2,3.3])assert.equal(see(t,[a],kit([30,gold])),undefined)
+ for(const t of [5,5.1,5.2])assert.equal(see(t,[a,b],kit([30,navy],[70,navy])),undefined)
+ const swapped=kit([70,navy],[30,gold])
+ assert.equal(see(18,[a,b],swapped),undefined)
+ assert.equal(see(18.1,[b,a],swapped),undefined)
+ assert.equal(see(18.2,[a,b],swapped),b)
+ assert(lock.recovered&&!lock.lost)
+ assert.equal(lock.target.number,1)
+ assert.equal(lock.target.vx,0)
+ lock.resize(1920,1080)
+ assert(lock.identity&&!lock.target)
+ see(19,[b],swapped);see(19.1,[b],swapped)
+ assert.equal(see(19.2,[b],swapped),b)
+ lock.clear()
+ assert(!lock.identity&&!lock.target)
+ const alike=kit([30,navy],[70,navy])
+ see(20,[a,b],alike);lock.select(.3,.6)
+ see(22,[])
+ for(const t of [23,23.1,23.2,23.3])assert.equal(see(t,[b],alike),undefined)
+ assert(!lock.target,'lookalike teammate must not inherit the badge')
+}
+console.log('Stable numbers, re-entry, off-screen substitution and ambiguity passed')
+
+// Exercise the worker script and the main thread in separate JS contexts.
+{
+ const host=boot(),work=vm.createContext({})
+ work.self=work
+ work.importScripts=file=>{
+   assert.equal(file,'weights.js')
+   vm.runInContext('window.strokeWeights='+fs.readFileSync(__dirname+'/../artifacts/mobile.json','utf8'),work)
+ }
+ const messages=[]
+ work.postMessage=data=>messages.push(data)
+ host.env.Worker=class{
+   constructor(path){
+     vm.runInContext(fs.readFileSync(__dirname+'/assets/'+path,'utf8'),work)
+   }
+   postMessage(data){work.onmessage({data})}
+   terminate(){}
+ }
+ const run=code=>vm.runInContext(code,host.env)
+ host.env.seq=seq
+ run('net.background();net.sequence=()=>seq;net.waiting.push({t:0,result:{gap:5}},{t:.1,result:{gap:1,reviewFirst:true}});net.step(.7)')
+ assert.equal(messages.length,2)
+ assert.equal(run('net.jobs.size'),2)
+ const first=run('net.jobs.get(1).result'),second=run('net.jobs.get(2).result')
+ host.env.reply=messages[1]
+ run('net.worker.onmessage({data:reply})')
+ assert.equal(second.shot,'unsure')
+ assert.equal(first.shot,undefined)
+ run('net.drain(1.4)')
+ assert.equal(first.shot,messages[0].prediction.shot)
+ assert.equal(first.score,messages[0].prediction.score)
+ host.env.reply={id:1,prediction:{shot:'late'}}
+ run('net.worker.onmessage({data:reply})')
+ assert.notEqual(first.shot,'late')
+ run('net.waiting.push({t:1,result:{gap:3}});net.step(2);net.worker.onerror()')
+ assert.equal(run('net.jobs.size'),0)
+ assert(!run('net.worker'))
+}
+console.log('Background classification parity, review-first, timeout, late reply and failure recovery passed')
+
+// Move beyond a distant crop. The wider scan finds the same kit and moves
+// the crop, without feeding coordinates from the old crop to the swing model.
+{
+ const view=boot()
+ const vmRun=code=>vm.runInContext(code,view.env)
+ const surface=(w,h)=>{
+   const data=new Uint8ClampedArray(w*h*4)
+   for(let i=0;i<data.length;i+=4)data.set([40,50,100,255],i)
+   return {canvas:{width:w,height:h},drawImage(){},getImageData:()=>({width:w,height:h,data})}
+ }
+ const whole=surface(320,180)
+ view.env.document.createElement=()=>({getContext:()=>whole})
+ Object.assign(view.nodes.canvas,{width:1280,height:720})
+ view.env.crop=surface(324,324)
+ view.env.engine={detectForVideo:()=>({landmarks:[small]})}
+ vmRun('detail=crop; lock.focusAt(1.75,.01,1280,720);trackFrame(engine,.1)')
+ assert(vmRun('lock.select(1.55,.26)'))
+ view.env.engine.detectForVideo=()=>({landmarks:[]})
+ vmRun('trackFrame(engine,1)')
+ assert(vmRun('lock.lost'))
+ const wide=player(.15)
+ wide[23].y=wide[24].y=.55
+ view.env.engine.detectForVideo=input=>{
+   assert.equal(input,view.nodes.video)
+   return {landmarks:[wide]}
+ }
+ for(const t of [1.1,1.2,1.3])assert(!vmRun('trackFrame(engine,'+t+').pose'))
+ assert(vmRun('lock.target && lock.area.left<100 && lock.identity.number===1'))
+}
+console.log('Automatic full-court search and focus relocation passed')
+
+// Import runs through the real setup, tracking and report code. Stand in for
+// WebView's file picker, media decoder, camera permission and pose runtime.
+async function testImport(){
+  const {nodes:n,env}=boot(),win=env.window
+  const execute=code=>vm.runInContext(code,env)
+  const revoked=[],orientation=[],seen=[]
+  let tick,requests=0
+  env.requestAnimationFrame=fn=>{tick=fn;return 1}
+  env.navigator={mediaDevices:{getUserMedia:()=>{requests++;throw Error('Unexpected camera')}}}
+  env.URL={createObjectURL:f=>'blob:'+f.name,revokeObjectURL:x=>revoked.push(x)}
+  win.DisplayMode={cameraMode:wide=>orientation.push(wide)}
+  const file={name:'<court>.mp4',size:100000,type:'video/mp4'}
+  let opened=false
+  n.videoFile.click=()=>{opened=true}
+  n.importVideo.onclick()
+  assert(opened)
+  env.document.getElementById("options")
+  const pick=f=>{n.videoFile.files=f?[f]:[];n.videoFile.onchange()}
+  pick()
+  assert(n.options.hidden)
+  pick({...file,size:0})
+  assert(n.options.hidden)
+  pick(file)
+  assert.equal(n.startReplay.textContent,'Open video')
+  assert(n.fileName.textContent.startsWith(file.name))
+  n.cancelOptions.onclick()
+  n.camera.onclick()
+  assert.equal(n.startReplay.textContent,'Start camera')
+  n.cancelOptions.onclick()
+  const media=n.video
+  Object.assign(media,{videoWidth:3840,videoHeight:2160,duration:160,currentTime:0,readyState:4,paused:true,
+    pause(){this.paused=true;this.onpause?.()},
+    play(){this.paused=false;this.onplay?.();return Promise.resolve()}})
+  n.canvas.getBoundingClientRect=()=>({left:0,top:0,width:640,height:360})
+  execute('Object.assign(ctx,{beginPath(){},arc(){},fill(){},stroke(){},fillText(){},moveTo(){},lineTo(){},strokeRect(){}})')
+  env.document.createElement=tag=>{
+    if(tag!=='canvas')return {}
+    const c={getContext:()=>({canvas:c,drawImage(){},getImageData:()=>({width:320,height:180,data:new Uint8ClampedArray(320*180*4)})})}
+    return c
+  }
+  const pose=player(.5)
+  env.engine={detectForVideo:source=>{seen.push(source.width);return {landmarks:[pose]}}}
+  async function begin(){
+    pick(file)
+    n.saveClips.checked=false;n.saveClips.onchange()
+    execute('loading=Promise.resolve(engine)')
+    n.startReplay.onclick()
+    await new Promise(resolve=>setImmediate(resolve))
+  }
+  await begin()
+  assert.equal(media.src,'blob:'+file.name)
+  const stale=media.onloadeddata
+  media.onloadeddata();tick()
+  assert.equal(orientation.at(-1),true)
+  assert.equal(seen.at(-1),1280)
+  assert.equal(media.playbackRate,.5)
+  assert(media.paused)
+  n.seekVideo.value=93;n.seekVideo.oninput();tick()
+  n.canvas.onclick({clientX:320,clientY:216})
+  assert(execute('match && lock.identity && match.start===93'))
+  assert(!media.paused && n.seekVideo.hidden && !n.videoProgress.hidden)
+  n.seekVideo.value=12;n.seekVideo.oninput()
+  assert.equal(media.currentTime,93)
+  media.currentTime=94;tick()
+  n.toggleVideo.onclick()
+  assert(media.paused)
+  env.performance.now=()=>500000
+  tick()
+  assert.equal(n.elapsed.textContent,'0:01')
+  n.videoSpeed.value=1;n.videoSpeed.onchange();n.toggleVideo.onclick()
+  assert.equal(media.playbackRate,1)
+  win.practiceBackground()
+  assert(media.paused && execute('!!match'))
+  n.toggleVideo.onclick()
+  media.currentTime=160;media.onended()
+  assert(!n.report.hidden&&n.live.hidden)
+  const record=JSON.parse(storage.get('rally.matches.1'))[0]
+  assert.equal(record.duration,67)
+  assert.equal(record.videoStart,93)
+  assert(!JSON.stringify(record).includes(file.name))
+  assert.match(n.sourceNote.textContent,/1:33 to 2:40/)
+  assert.equal(revoked.length,1)
+  n.closeReport.onclick()
+  await begin()
+  media.onerror()
+  stale()
+  assert(n.live.hidden&&n.transport.hidden)
+  assert.match(n.intro.textContent,/MP4/)
+  assert.equal(revoked.length,2)
+  await begin()
+  media.videoWidth=720;media.videoHeight=1280
+  media.onloadeddata()
+  assert.equal(orientation.at(-1),false)
+  media.onended()
+  assert.equal(media.currentTime,0)
+  n.stop.onclick()
+  assert(!n.home.hidden&&n.report.hidden&&revoked.length===3)
+  assert.equal(requests,0)
+  console.log('Import, picker cancel, 4K scaling, video clock, pause, background, seek, EOF and cleanup passed')
+}
+testImport().catch(err=>{console.error(err);process.exitCode=1})

@@ -1,32 +1,118 @@
 const $=s=>document.querySelector(s);
 const video=$('video'),canvas=$('canvas'),ctx=canvas.getContext('2d');
-const message=text=>$('#live').hidden?$('#intro').textContent=text:$('#status').textContent=text;
+function message(text){
+  const target=$('#live').hidden?$('#intro'):$('#status')
+  if(target.textContent!==text)target.textContent=text
+}
 const hint=$('#intro').textContent;
 try{if(localStorage.getItem('racketHand')==='left')$('#hand').value='left'}catch{}
-function live(on){
+function tracking(state){
+  const label=$('#tracking')
+  if(label.textContent!==state){
+    label.textContent=state
+    label.className=state.toLowerCase()
+  }
+}
+function live(on,imported=false){
+  tracking('Setup');$('#changePlayer').hidden=true
+  if($('#live').hidden===on)window.DisplayMode?.cameraMode(on&&!imported);
   $('#live').hidden=!on;$('#home').hidden=on;video.hidden=true;
   $('#elapsed').textContent='0:00';$('#stop').textContent='Cancel';
 }
 const net=new StrokeNet(window.strokeWeights);
 const lock=new PlayerLock();
-let detail;
+const coach=new RecoveryCoach();
+let detail,overview,lastScan=-Infinity;
 let match=null,until=-1,estimateUntil=-1;
-const now=()=>performance.now()/1000;
+// Match time follows the source. Pausing or watching at half speed never
+// changes the real duration of a swing, interval or recovery window.
+const now=()=>url?video.currentTime:performance.now()/1000;
+let redraw=false,scaled=null;
+const seek=$('#seekVideo'),progress=$('#videoProgress'),toggle=$('#toggleVideo');
+function position(){
+  const t=video.currentTime
+  $('#position').textContent=matchClock(t)+' / '+matchClock(video.duration)
+  if(!match)seek.value=t
+  progress.value=t
+}
+function playVideo(){
+  const id=run
+  video.play().catch(()=>{
+    if(run===id&&url&&video.paused)message('Playback paused. Tap Play to continue.')
+  })
+}
+function playbackState(){
+  if(!url)return
+  toggle.textContent=video.paused?'Play':'Pause'
+  if(match&&video.paused)tracking('Paused')
+}
+toggle.onclick=()=>{if(video.paused)playVideo();else video.pause()}
+$('#videoSpeed').onchange=()=>{if(url)video.playbackRate=Number($('#videoSpeed').value)}
+seek.oninput=()=>{
+  if(!url||match)return
+  video.pause()
+  lock.clear();resetMotion();draw(null)
+  video.currentTime=Math.min(Number(seek.value),Math.max(0,video.duration-.05))
+  redraw=true
+  position()
+}
+function openRecording(file,id){
+  url=URL.createObjectURL(file)
+  video.onplay=video.onpause=playbackState
+  video.onerror=()=>{if(run===id)fail('Could not read this video. Try a locally saved H.264 MP4.')}
+  video.onloadeddata=()=>{
+    if(run!==id)return
+    if(!video.videoWidth||!video.videoHeight||!Number.isFinite(video.duration)||video.duration<=0){
+      fail('Choose a video with a playable picture and duration.');return
+    }
+    window.DisplayMode?.cameraMode(video.videoWidth>video.videoHeight)
+    seek.max=progress.max=video.duration
+    seek.hidden=false;progress.hidden=true
+    $('#videoSpeed').value='0.5';video.playbackRate=.5
+    $('#transport').hidden=false
+    video.hidden=false
+    playbackState();position();redraw=true
+  }
+  video.onended=()=>{
+    if(run!==id)return
+    if(match)stopPractice()
+    else {seek.value=0;seek.oninput()}
+  }
+  video.preload='auto'
+  video.src=url
+  video.load()
+}
+function fail(text){
+  const partial=!!match
+  stopPractice()
+  if(partial)$('#saveNote').textContent='Analysis stopped early. '+text
+  else {$('#homeTab').onclick();message(text)}
+}
+
 function resetMotion(samePlayer=false){
+  coach.reset();
   net.clear();detector.reset(samePlayer);personal.samples=[];lastEvent='';until=-1;
   $('#personal').hidden=true;
 }
 function pauseTracking(t){
   // A dropped frame must not erase the half-second post-contact window.
   // Never bridge a lost identity or a gap longer than pose interpolation allows.
-  if(!lock.target||t-lock.target.t>.2)resetMotion(!!(lock.area&&lock.target))
+  if(!lock.target||t-lock.target.t>.2)resetMotion(!!lock.identity)
   else {
-    if(lock.crossing)detector.clearFlight()
+    if(lock.crossing){detector.clearFlight();coach.reset()}
     $('#personal').hidden=true
   }
 }
+$('#changePlayer').onclick=()=>{
+  if(url){video.pause();redraw=true}
+  lock.clear();resetMotion();$('#changePlayer').hidden=true
+  message('Tap a player to track')
+}
 canvas.onclick=e=>{
-  if(!stream||!video.videoWidth||canvas.width!==video.videoWidth||canvas.height!==video.videoHeight)return;
+  if(lock.identity)return
+  if(!(stream||url)||video.hidden||video.seeking||!video.videoWidth)return;
+  if(url){video.pause();redraw=true}
+  else if(canvas.width!==video.videoWidth||canvas.height!==video.videoHeight)return;
   const r=canvas.getBoundingClientRect(),aspect=canvas.width/canvas.height;
   const h=Math.min(r.height,r.width/aspect);
   const x=(e.clientX-r.left-r.width/2)/h+aspect/2;
@@ -35,8 +121,16 @@ canvas.onclick=e=>{
   if(lock.area&&!lock.inFocus(x,y)){
     lock.clear();resetMotion();
   }else if(lock.select(x,y)){
-    if(!match){match=new Match(now());window.replays.begin(match)}
-    $('#stop').textContent='End match';
+    coach.selection++;
+    if(!match){
+      match=new Match(now())
+      window.replays.begin(match)
+    }
+    if(url){
+      // No seeking mid-match. The replay buffer and classifier require increasing timestamps.
+      seek.hidden=true;progress.hidden=false;playVideo()
+    }
+    $('#stop').textContent='End match';$('#changePlayer').hidden=false;
     resetMotion();
   }else if(!lock.target){
     lock.focusAt(x,y,canvas.width,canvas.height);
@@ -45,16 +139,41 @@ canvas.onclick=e=>{
     resetMotion();
   }
 };
-function trackFrame(engine,t){
-  let input=video,pixels;
-  if(lock.area){
-    const {left,top,side}=lock.area;
-    detail.drawImage(video,left,top,side,side,0,0,side,side);
+function trackFrame(engine,t,source=video){
+  let input=source,pixels,thumbnail;
+  const area=lock.area
+  // Revisit the full court while the focus box is empty. One detector call per
+  // frame. Keep sampling the same view through a possible three-frame return.
+  const scan=area&&lock.lost&&(lock.returning?lock.returning.overview:t-lastScan>.55)
+  if(area&&!scan){
+    const {left,top,side}=area;
+    if(detail.canvas.width!==side)detail.canvas.width=detail.canvas.height=side
+    detail.drawImage(source,left,top,side,side,0,0,side,side);
     input=detail.canvas;
     pixels=detail.getImageData(0,0,side,side).data;
   }
   const poses=engine.detectForVideo(input,performance.now()).landmarks;
-  const pose=lock.update(poses,t,canvas.width/canvas.height,pixels);
+  if((!area||scan)&&poses.length){
+    overview??=document.createElement('canvas').getContext('2d',{willReadFrequently:true})
+    const h=180,w=Math.round(h*canvas.width/canvas.height)
+    if(overview.canvas.width!==w||overview.canvas.height!==h){
+      overview.canvas.width=w;overview.canvas.height=h
+    }
+    overview.drawImage(source,0,0,w,h)
+    thumbnail=overview.getImageData(0,0,w,h)
+  }
+  if(scan){lock.area=null;lastScan=t}
+  const pose=lock.update(poses,t,canvas.width/canvas.height,pixels,thumbnail);
+  if(scan){
+    if(lock.returning)lock.returning.overview=true
+    if(pose){
+      if(lock.target.size<=.09)lock.moveFocus(lock.target.x,lock.target.y,canvas.width,canvas.height)
+      resetMotion(true)
+      // Resume swing detection only with pixels from the new crop.
+      return {}
+    }
+    lock.area=area
+  }
   // A jump between track segments must never become a swing.
   if(lock.recovered)resetMotion(true);
   return {pose,pixels};
@@ -83,14 +202,15 @@ function draw(pose){
     const {left,top,side}=lock.area;
     ctx.strokeStyle='#87dceb';ctx.lineWidth=3;ctx.strokeRect(left,top,side,side);
   }
-  for(const [i,p] of lock.people.entries()){
+  for(const p of lock.people){
+    if(lock.identity&&p.pose!==pose)continue;
     const selected=p.pose===pose,r=Math.max(13,canvas.height*.031);
-    ctx.fillStyle=selected?'#d5fb72':'#17221add';
+    ctx.fillStyle=selected?'#54efbd':'#17221add';
     ctx.strokeStyle=selected?'#102016':'white';ctx.lineWidth=2;
     ctx.beginPath();ctx.arc(p.x*canvas.height,p.y*canvas.height,r,0,Math.PI*2);ctx.fill();ctx.stroke();
     ctx.fillStyle=ctx.strokeStyle;ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.font='bold '+Math.floor(r*1.15)+'px sans-serif';
-    ctx.fillText(selected?'✓':String(i+1),p.x*canvas.height,p.y*canvas.height);
+    ctx.fillText(String(p.number),p.x*canvas.height,p.y*canvas.height);
   }
   if(!pose)return;
   const x=p=>p.x*canvas.width,y=p=>p.y*canvas.height;
@@ -113,64 +233,97 @@ function drawShuttle(path){
   ctx.stroke();
   ctx.beginPath();ctx.arc(last.x*h,last.y*h,h*.014,0,2*Math.PI);ctx.stroke();
 }
+net.onResult=result=>{
+  if(!match||match.results[result.index]!==result||result.selection!==coach.selection||!lock.target)return
+  estimateUntil=video.currentTime+1.3
+  $('#personal').hidden=false
+  $('#personal').textContent='#'+(result.index+1)+' · '+(match.reviewFirst?'Review after play':result.shot)
+}
 function stopPractice(){
-  const completed=match?.finish(now());match=null;
-  run++;cancelAnimationFrame(loop);video.onended=null;
+  net.drain()
+  const completed=match?.finish(now());
+  if(completed&&url)completed.videoStart=match.start
+  match=null;
+  run++;cancelAnimationFrame(loop)
+  video.onloadeddata=video.onended=video.onerror=video.onplay=video.onpause=null
+  $('#transport').hidden=true;scaled=null;redraw=false
+  video.playbackRate=1
   if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
   video.pause();video.srcObject=null;video.removeAttribute('src');video.load();
   if(url)URL.revokeObjectURL(url);url=null;
-  detail=null;lock.clear();resetMotion();draw(null);live(false);message(hint);
+  detail=overview=null;lastScan=-Infinity;lock.clear();resetMotion();draw(null);live(false);message(hint);
   $('#historyBtn').hidden=!hasReports;
   if(completed){window.replays.finish(completed);hasReports=true;window.saveMatch(completed)}
 }
 let hasReports=!$('#historyBtn').hidden;
 window.stopPractice=stopPractice;
+window.practiceBackground=()=>{
+  if($('#live').hidden)return
+  if(url)video.pause()
+  else stopPractice()
+}
 function refresh(){ $('#stats').innerHTML=Object.entries({'Total swings':match?.events.length||0,...(match?.counts||Object.fromEntries(strokes.map(k=>[k,0])))}).map(([k,v])=>'<span>'+k+'</span><b>'+v+'</b>').join('') }
-async function start(){
+async function start(file=null){
   stopPractice();const id=run;
+  detector.white=$('#trailColor').value==='white';
   refresh();$('#historyBtn').hidden=true;
-  live(true);
+  live(true,!!file);
   let stage='model';
   try{
-    message('Preparing camera…');
+    message(file?'Preparing video analysis…':'Preparing camera…');
     if(!loading)loading=poseModel().finally(()=>{loading=null});
     const engine=await loading;
     if(id!==run)return;
-    stage='camera';
-    message('Opening rear camera…');
-    const media=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
-    if(id!==run){media.getTracks().forEach(t=>t.stop());return}
-    stream=media;video.srcObject=stream;
-    await video.play();if(id!==run)return;video.hidden=false;
-    let previous=-1;
+    net.background()
+    if(file){
+      stage='file'
+      message('Opening video…')
+      openRecording(file,id)
+    }else{
+      stage='camera'
+      message('Opening rear camera…')
+      const media=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}})
+      if(id!==run){media.getTracks().forEach(t=>t.stop());return}
+      stream=media;video.srcObject=stream
+      await video.play();if(id!==run)return;video.hidden=false
+    }
+    let previous=-1
     function tick(){
-      if(run!==id)return;
-      if(video.readyState>=2 && video.currentTime!==previous){
-        previous=video.currentTime;
-        if(match)$('#elapsed').textContent=matchClock(now()-match.start);
-        if(canvas.width!==video.videoWidth || canvas.height!==video.videoHeight){
-          lock.clear();resetMotion();
-          canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+      if(run!==id)return
+      if(!video.hidden&&!video.seeking&&video.readyState>=2&&(redraw||video.currentTime!==previous)){
+        redraw=false
+        previous=video.currentTime
+        if(url)position()
+        if(match)$('#elapsed').textContent=matchClock(now()-match.start)
+        const scale=url?Math.min(1,1280/video.videoWidth,720/video.videoHeight):1
+        const width=Math.round(video.videoWidth*scale),height=Math.round(video.videoHeight*scale)
+        if(canvas.width!==width||canvas.height!==height){
+          lock.resize(width,height);resetMotion()
+          canvas.width=width;canvas.height=height
         }
         try{
+          net.drain(previous);
           if(match)window.replays.capture(video,previous);
-          const {pose:p,pixels}=trackFrame(engine,previous);draw(p);
+          // Match the live detector's working resolution even for 4K recordings.
+          if(scale<1){
+            scaled??=document.createElement('canvas').getContext('2d')
+            if(scaled.canvas.width!==width||scaled.canvas.height!==height){
+              scaled.canvas.width=width;scaled.canvas.height=height
+            }
+            scaled.drawImage(video,0,0,width,height)
+          }
+          const {pose:p,pixels}=trackFrame(engine,previous,scale<1?scaled.canvas:video);draw(p);
+          tracking(p&&!(url&&video.paused)?'Tracking':lock.identity?'Paused':'Select player')
           if(!p){
             match?.frame(now(),false);
             pauseTracking(previous);
-            message(lock.target?'Target obscured · Counting paused':
-              lock.area?(lock.lost?'Lock lost · ':'')+'Tap a number to track or outside the box to reset':
-              lock.lost?'Lock lost · Tap your player again':'Tap a number to track or an unmarked player to focus');
+            message(lock.identity?'Finding player '+lock.identity.number+' · Counting paused':
+              lock.area?'Tap a number to track or outside the box to reset':
+              url&&!match?'Choose a start time, then tap your player':'Tap a number to track or an unmarked player to focus');
           }else{
           net.observe(previous,p,canvas.width/canvas.height)
-          const pending=net.waiting[0]
           net.step(previous)
           if(previous>estimateUntil)$('#personal').hidden=true
-          if(pending?.result.shot){
-            estimateUntil=previous+1.3
-            $('#personal').hidden=false
-            $('#personal').textContent='#'+(pending.result.index+1)+' · '+(match.reviewFirst?'Review after play':pending.result.shot)
-          }
           personal.observe(previous,p,$('#hand').value==='right'?'Right':'Left',canvas.width,canvas.height)
           const kind=detector.update(previous,p,$('#hand').value,canvas.width/canvas.height,lock.area,pixels);
           if(lock.area)drawShuttle(detector.trail);
@@ -178,29 +331,42 @@ async function start(){
           if(kind){
             const guess=match.reviewFirst?undefined:personal.predict(previous)
             const gap=match.events.length<2?Infinity:match.events.at(-1)[0]-match.events.at(-2)[0]
-            const result={index:match.events.length-1,gap,reviewFirst:match.reviewFirst,hand:$('#hand').value,version:net.model.version}
+            const result={index:match.events.length-1,selection:coach.selection,gap,reviewFirst:match.reviewFirst,hand:$('#hand').value,version:net.model.version}
             match.results.push(result)
             net.waiting.push({t:previous,result})
             window.replays.mark(previous,match.events.at(-1)[0],detector,guess,result)
             if(guess){estimateUntil=previous+.5;$('#personal').hidden=false;$('#personal').textContent='Model estimate · '+guess}
             until=previous+.85;lastEvent=kind==='Smash attempts'?'Possible smash':kind==='Backhands'?'Possible backhand':'Swing';refresh()}
+          if(!match.reviewFirst&&match.picks?.includes('Lift recovery'))
+            coach.observe(previous,p,canvas.width/canvas.height,kind?match.results.at(-1):null);
           if(previous>=until&&lastEvent){lastEvent=''}
-          message((lock.redShoes?'Locked · Red shoes · ':'Locked · ')+(lastEvent?'#'+match.events.length+' '+lastEvent:
+          message('Player '+lock.identity.number+(lock.redShoes?' · Red shoes · ':' · ')+(lastEvent?'#'+match.events.length+' '+lastEvent:
             p[$('#hand').value==='right'?16:15].visibility<.38?'Wrist hidden':'Ready · '+match.events.length+' swings'));
           }
-        }catch(err){stopPractice();message('Pose tracking stopped: '+err.message);return}
+        }catch(err){fail('Pose tracking stopped. '+err.message);return}
       }
       loop=requestAnimationFrame(tick);
     }
     tick();
   }catch(err){
     if(run!==id)return;
-    stopPractice();
-    message(stage==='model'?'Pose model could not load. Check internet access, then tap Start camera again.':
+    fail(stage==='model'?'Pose model could not load. Check internet access and try again.':
+      stage==='file'?'Could not open the recording. Choose another video.':
       'Camera could not start. Allow camera access in Android settings, then retry.');
   }
 }
-$('#camera').onclick=window.replays.choose;
+$('#camera').onclick=()=>window.replays.choose();
+const videoFile=$('#videoFile')
+$('#importVideo').onclick=()=>videoFile.click()
+videoFile.onchange=()=>{
+  const file=videoFile.files[0]
+  videoFile.value=''
+  if(!file)return
+  if(file.size===0||file.type&&!file.type.startsWith('video/')){
+    message('Choose a non-empty video file.');return
+  }
+  window.replays.choose(false,file)
+}
 $('#stop').onclick=stopPractice;
 $('#hand').onchange=()=>{
   try{localStorage.setItem('racketHand',$('#hand').value)}catch{}

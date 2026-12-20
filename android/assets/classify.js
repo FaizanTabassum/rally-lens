@@ -99,20 +99,59 @@ class StrokeNet {
     const top=ranked[0].shot
     return {top,score,shot:score>=.7?top:'unsure',ranked}
   }
+  // A worker receives only a completed 12-frame pose window. The camera
+  // thread keeps the model as a fallback for WebViews without worker support.
+  background(){
+    if(this.worker||typeof Worker==='undefined')return
+    this.jobs=new Map()
+    this.ticket=0
+    try{
+      const worker=this.worker=new Worker('classify.js')
+      worker.onmessage=({data:{id,prediction}})=>{
+        if(worker===this.worker)this.complete(id,prediction)
+      }
+      worker.onerror=worker.onmessageerror=()=>{
+        if(worker!==this.worker)return
+        worker.terminate();this.worker=null
+        this.drain()
+      }
+    }catch{this.worker=null}
+  }
+  complete(id,prediction){
+    const job=this.jobs.get(id)
+    if(!job)return
+    this.jobs.delete(id)
+    this.apply(job.result,job.seq,prediction||this.predict(job.seq))
+  }
+  drain(t=Infinity){
+    // Finish before replay filters are applied at +1.5 s or a report is saved.
+    if(this.jobs?.size)for(const [id,job] of this.jobs)if(t-job.at>=1.35)this.complete(id)
+  }
+  apply(result,seq,prediction){
+    Object.assign(result,prediction,{seq})
+    if(result.reviewFirst)result.shot='unsure'
+    if(result.gap<2.5){
+      if(result.shot.endsWith('serve'))result.shot='unsure'
+      result.ranked=result.ranked?.filter(r=>!r.shot.endsWith('serve'))
+    }
+    this.onResult?.(result)
+  }
   step(t){
     while(this.waiting.length&&t-this.waiting[0].t>=.5){
       const {t:at,result}=this.waiting.shift()
       const seq=this.sequence(at)
-      if(seq){
-        Object.assign(result,this.predict(seq),{seq})
-        if(result.reviewFirst)result.shot='unsure'
-        // A serve cannot be a continuation of a rapid exchange.
-        if(result.gap<2.5){
-          if(result.shot.endsWith('serve'))result.shot='unsure'
-          result.ranked=result.ranked?.filter(r=>!r.shot.endsWith('serve'))
-        }
-      }
+      if(!seq)continue
+      if(!this.worker){this.apply(result,seq,this.predict(seq));continue}
+      const id=++this.ticket
+      this.jobs.set(id,{at,result,seq})
+      try{this.worker.postMessage({id,seq})}catch{this.complete(id)}
     }
   }
+}
+if(typeof importScripts==='function'){
+  self.window=self // The bundled weights assign window.strokeWeights.
+  importScripts('weights.js')
+  const model=new StrokeNet(self.strokeWeights)
+  self.onmessage=({data:{id,seq}})=>self.postMessage({id,prediction:model.predict(seq)})
 }
 if(typeof module!=='undefined')module.exports=StrokeNet

@@ -26,6 +26,7 @@ class TestProbe(unittest.TestCase):
             x=np.array([[1,0],[0,1]]*3)
             result=benchmark(dict(video=x,pose=x,fusion=np.column_stack((x,x))),y,split,root)
             self.assertEqual(result['results']['video']['accuracy'],1)
+            self.assertEqual(result['results']['late_fusion']['accuracy'],1)
             write(True)
             with self.assertRaisesRegex(ValueError,'cross-split'):manifest(p)
 

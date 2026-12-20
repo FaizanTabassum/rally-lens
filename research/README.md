@@ -14,6 +14,21 @@ We freeze [V-JEPA 2 ViT-L](https://huggingface.co/facebook/vjepa2-vitl-fpc64-256
 
 The classifier has no role in deciding when a point starts, who struck the shuttle or whether a candidate is real. Evaluate those decisions separately on uncut rallies.
 
+## Distilled V-JEPA 2.1 experiment
+
+The optional offline probe accepts Meta’s 300M distilled ViT-L/16 at 384 pixels. Use a trusted local checkout of [Meta’s repository](https://github.com/facebookresearch/vjepa2) and its [distilled ViT-L weights](https://dl.fbaipublicfiles.com/vjepa2/vjepa2_1_vitl_dist_vitG_384.pt). The Hub entry runs code from that checkout. Keep the clone, clips and weights outside the source tree or under ignored data directories. After setting up the environment below, run
+
+```sh
+.venv-video/bin/python -m pip install timm einops
+.venv-video/bin/python -m unittest research.test_distilled
+.venv-video/bin/python -m research.probe --vjepa21-repo data/vjepa2-src \
+  --local data/vjepa2_1_vitl_dist_vitG_384.pt --smoke data/match.mp4 --contact 12.5
+```
+
+Replace the smoke arguments with the same reviewed CSV used for the baseline to fit a fresh head. The loader requires the full EMA encoder state, checks both parameters of the last normalization layer and verifies that this layer produced the returned tokens. The smoke test reports the largest channel’s share of squared token activations. A single channel carrying at least half the energy stops the run as a diagnostic guard. Equal energy across channels is not required. Feature standardization is fitted on training rows only. Results are separated by checkpoint digest under the output directory. Use a fresh directory when changing the Meta source revision.
+
+The Android build includes the existing temporal pose classifier. It sends completed pose sequences to a local Web Worker. Evaluating the 2.1 video model on a phone still requires a converted model, latency and memory measurements, and validation of a stroke probe.
+
 ## Run it on new matches
 
 Use a separate environment so the optional video dependencies stay out of the Android and lightweight pose builds. Run from the repository root.

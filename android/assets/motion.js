@@ -1,11 +1,12 @@
 // Maximum travel in torso lengths, with a small allowance for pixel noise.
 function flightLimit(seconds){return .25+34*seconds}
 
-// Separate nearby yellow objects before using their motion. Sample the focus
+// Separate nearby objects before using their motion. Sample the focus
 // crop at roughly 720p and reuse a padded mask so a flood never wraps rows.
-class YellowTrack {
-  constructor(){this.points=[]}
-  update(t,area,pixels,torso,sx,sy,wrist){
+class ShuttleTrack {
+  constructor(){this.clear()}
+  clear(){this.points=[];this.background=null}
+  update(t,area,pixels,torso,sx,sy,wrist,white){
     const {height,left,top,side}=area
     const step=Math.max(1,Math.round(height/720)),pitch=Math.ceil(side/step)+2
     if(this.mask?.length!==pitch*pitch){
@@ -14,11 +15,25 @@ class YellowTrack {
       this.offsets=[-pitch-1,-pitch,-pitch+1,-1,1,pitch-1,pitch,pitch+1]
     }
     const {mask,queue,offsets}=this
+    // In white mode a bright patch must be new. The first frame provides
+    // a background reference, so tape and court lines cannot seed a trail.
+    const fresh=white&&this.background?.length===mask.length&&t>this.last&&t-this.last<=.10
+    if(white&&!fresh){
+      this.points=[]
+      if(this.background?.length!==mask.length)this.background=new Uint8Array(mask.length)
+    }
+    this.last=t
     let count=0
     for(let y=0,row=pitch+1;y<side;y+=step,row+=pitch){
       for(let x=0,j=row;x<side;x+=step,j++){
         const k=4*(y*side+x),r=pixels[k],g=pixels[k+1],b=pixels[k+2]
-        if(r>135&&g>145&&g-b>45&&r-b>25&&g-r<65&&r-g<27){
+        if(white){
+          const value=Math.min(r,g,b),rise=value-this.background[j]
+          this.background[j]=value
+          if(fresh&&value>140&&rise>45&&Math.max(r,g,b)-value<65){
+            mask[j]=rise;count++
+          }
+        }else if(r>135&&g>145&&g-b>45&&r-b>25&&g-r<65&&r-g<27){
           mask[j]=g-b;count++
         }
       }
@@ -40,13 +55,20 @@ class YellowTrack {
         }
       }
       count-=n
-      if(n<4||Math.max(x1-x0,y1-y0)*step>=.5*torso*height)continue
+      if(n<(white?3:4)||Math.max(x1-x0,y1-y0)*step>=.5*torso*height)continue
       const x=(left+(ax/n-1)*step)/height,y=(top+(ay/n-1)*step)/height
       const strength=sum/n
       if(y>sy+1.8*torso||Math.abs(x-sx)>3.8*torso)continue
       if(strength<65&&Math.hypot(x-sx,y-sy)<.45*torso)continue
+      if(white&&(strength<55||n>120||(x1-x0+1)*(y1-y0+1)>n*3))continue
       const distance=prev?Math.hypot(x-prev.x,y-prev.y):Infinity
-      const linked=dt>0&&dt<=.10&&distance<limit
+      let linked=dt>0&&dt<=.10&&distance<limit
+      const prior=this.points.at(-2)
+      if(white&&linked&&prior){
+        const ratio=dt/(prev.t-prior.t)
+        const residual=Math.hypot(x-prev.x-(prev.x-prior.x)*ratio,y-prev.y-(prev.y-prior.y)*ratio)
+        linked=residual<.35*torso
+      }
       if(!linked&&strength<60&&y>sy+torso&&n<15)continue
       const near=Math.hypot(x-wrist.x*area.width/height,y-wrist.y)<1.8*torso
       const rank=strength+Math.min(n,20)+(linked&&distance>.1*torso?20:0)+(near?20:0)
@@ -60,10 +82,11 @@ class YellowTrack {
 
 // Times in seconds. Compare wrist travel relative to the player's moving torso.
 class SwingDetector {
-  constructor(){this.yellow=new YellowTrack();this.reset()}
-  clearFlight(){this.yellow.points=[];this.flight=[]}
+  constructor(){this.track=new ShuttleTrack();this.reset()}
+  clearFlight(){this.track.clear();this.flight=[]}
   get trail(){
-    const path=this.yellow.points,p=path.at(-1)
+    const path=this.track.points,p=path.at(-1)
+    if(this.white&&path.length<3)return []
     return path.some(q=>Math.hypot(p.x-q.x,p.y-q.y)>.01)?path:[]
   }
   reset(samePlayer=false){
@@ -78,7 +101,9 @@ class SwingDetector {
     const aspect=area.width/area.height
     let moving=false,turned=false,release=false
     // Use elapsed time so a fast camera still measures shuttle travel over ~65 ms.
-    const point=this.yellow.update(t,area,pixels,torso,sx,shoulder,wrist)
+    const point=this.track.update(t,area,pixels,torso,sx,shoulder,wrist,this.white)
+    // White tracking is visual only until it has independent contact validation.
+    if(this.white)return {}
     const spot=point?.near?point:null
     this.flight=this.flight.filter(p=>t>p.t&&t-p.t<=.21)
     const b=this.flight.at(-1)
@@ -103,7 +128,7 @@ class SwingDetector {
       moving=distance>.2*torso&&distance<torso*flightLimit(b.t-a.t)
       turned=moving&&b.spot.linked&&spot?.linked&&dx*(spot.x-b.spot.x)+dy*(spot.y-b.spot.y)<0
     }
-    const path=this.yellow.points
+    const path=this.track.points
     const start=path[0]
     // A front-facing pose can hide the racket arm at full extension. Look
     // for a fast pass by the outstretched visible hand and a moving torso.
@@ -166,6 +191,15 @@ class SwingDetector {
       // Ignore follow-through unless fresh flight evidence supports a quick return.
       if(dt<.06||(area&&!flight&&p.t-this.lastSwing<.55))continue
       const dx=sample.x-p.x,dy=sample.y-p.y,travel=Math.hypot(dx,dy)
+      // A jump can carry the torso and racket upwards together, hiding
+      // wrist travel relative to the shoulders. Require a high yellow object
+      // within racket reach, upward body movement and a visible raised arm.
+      if(t-this.lastSwing>.55&&spot&&pose[e]?.visibility>=.4&&sample.raised&&sample.y<-.6&&pose[w].visibility>=.65&&
+         spot.y<my(11)-1.4*torso&&p.hy-sample.hy>.12*torso&&dy<-.2&&
+         travel>.5&&travel<4.8&&travel/dt>2.5&&dt<=.25){
+        this.candidates=['Other swings','Smash attempts']
+        return this.trigger(t)
+      }
       // Short service actions can finish below the shoulders.
       const launch=serviceReady&&my(23)-my(11)>.8*torso&&p.y>1&&sample.y>.35&&dy<-.45&&dt<=.2&&travel/dt>=3.6
       const brisk=travel>=.85&&travel/dt>=3.6

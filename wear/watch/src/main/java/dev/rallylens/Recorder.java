@@ -27,7 +27,7 @@ public class Recorder extends Service implements SensorEventListener {
         getSystemService(NotificationManager.class).createNotificationChannel(
             new NotificationChannel("motion","Wrist recording",NotificationManager.IMPORTANCE_LOW));
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,WatchActivity.class),PendingIntent.FLAG_IMMUTABLE);
-        startForeground(10,new Notification.Builder(this,"motion").setSmallIcon(R.drawable.rally)
+        startForeground(10,new Notification.Builder(this,"motion").setSmallIcon(R.drawable.motion)
             .setContentTitle("Recording wrist motion").setContentText("Tap to end match")
             .setOngoing(true).setContentIntent(open).build());
         sensors=getSystemService(SensorManager.class);

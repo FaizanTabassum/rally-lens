@@ -10,8 +10,8 @@ subprojects {
             applicationId 'dev.rallylens'
             minSdk 26
             targetSdk 34
-            versionCode 10
-            versionName '0.10.0'
+            versionCode 20
+            versionName '0.20.0'
         }
         signingConfigs {
             debug {

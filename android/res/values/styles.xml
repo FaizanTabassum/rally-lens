@@ -1,10 +1,18 @@
 <resources>
-    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+    <color name="ground">#F2F3F6</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="ink">#17191F</color>
+    <color name="soft">#626873</color>
+    <color name="accent">#2056D4</color>
+    <color name="danger">#BD3441</color>
+    <bool name="lightBars">true</bool>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#D7FA71</item>
-        <item name="android:windowBackground">#091515</item>
-        <item name="android:statusBarColor">#091515</item>
-        <item name="android:navigationBarColor">#091515</item>
-        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:statusBarColor">@color/ground</item>
+        <item name="android:navigationBarColor">@color/surface</item>
+        <item name="android:windowLightStatusBar">@bool/lightBars</item>
+        <item name="android:windowLightNavigationBar">@bool/lightBars</item>
     </style>
 </resources>

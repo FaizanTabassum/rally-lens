@@ -25,43 +25,73 @@ class ReplayBuffer {
 if(typeof module!=='undefined')module.exports=ReplayBuffer
 else {
  const el=id=>document.getElementById(id)
- const choices=['Smash attempts','Backhands','Serves','Drops','Other swings','All swings','Drives','Pushes','Blocks','Net shots','Uncertain']
+ const choices=['Smash attempts','Backhands','Serves','Drops','Other swings','All swings','Drives','Pushes','Blocks','Net shots','Uncertain','Lift recovery']
  const returns=['drive','push','block','drop','net shot','cross-net']
  const ids=choices.map((_,i)=>'pick'+i)
  let selected=['Smash attempts']
  try{selected=JSON.parse(localStorage.getItem('replayPicks')||'null')||selected}catch{}
- let sideView=false,saveSide=true
+ let sideView=false,recording=selected.length>0
  try{
    sideView=localStorage.getItem('cameraView')==='side'
-   saveSide=localStorage.getItem('saveSide')!=='no'
+   if(sideView)recording=localStorage.getItem('saveSide')!=='no'
+   else if(localStorage.getItem('saveRear')==='no')recording=false
  }catch{}
+ const saveSwitch=el('saveClips')
+ function updatePicks(){
+   const side=el('cameraView').value==='side'
+   const shots=choices.slice(0,-1).filter((_,i)=>el(ids[i]).checked)
+   const missing=saveSwitch.checked&&!side&&!shots.length&&!el('pick11').checked
+   el('selection').textContent=shots.includes('All swings')?'All swings':
+     shots.length>1?shots.length+' selected':shots[0]==='Smash attempts'?'Smashes':shots[0]||'None'
+   el('rearPicks').hidden=side||!saveSwitch.checked
+   el('recordState').textContent=!saveSwitch.checked?'Stats only':side?'All swings · Review after play':
+     missing?'Choose a shot type or lift recovery':'Silent clips on this phone'
+   el('startReplay').disabled=missing
+   el('privacy').textContent=saveSwitch.checked?'Clips include everyone in view. Get permission before recording. Reviewed poses stay on this phone.':
+     'No clips will be saved. Match stats stay on this phone.'
+ }
+ saveSwitch.onchange=updatePicks
+ for(const id of ids)el(id).onchange=updatePicks
  function showView(){
    const side=el('cameraView').value==='side'
-   el('viewHint').textContent=side?'Side view · Only shots you confirm enter the shot summary.':
-      'Choose replays to save. Leave all unchecked for stats only.'
-   el('sidePicks').hidden=!side
-   el('rearPicks').hidden=side
+   el('viewHint').textContent=side?'Only shots you confirm appear in the shot summary.':
+      recordingFile?'Use a steady rear view with the player’s feet in frame.':
+      'Keep the phone still behind the court, with the player’s feet in view.'
+   updatePicks()
  }
  el('cameraView').onchange=showView
- function choose(){
-   el('cameraView').value=sideView?'side':'rear'
-   el('sideRecord').checked=saveSide
-   ids.forEach((id,i)=>el(id).checked=selected.includes(choices[i]))
+ let recordingFile=null
+ function choose(liftOnly=false,file=null){
+   recordingFile=file
+   el('setupTitle').textContent=file?'Video setup':'Match setup'
+   el('fileName').hidden=!file
+   el('fileName').textContent=file?file.name+' · Choose the start time and player in the next step.':''
+   el('startReplay').textContent=file?'Open video':'Start camera'
+   el('cameraView').value=sideView&&!liftOnly?'side':'rear'
+   saveSwitch.checked=liftOnly||recording
+   ids.forEach((id,i)=>el(id).checked=liftOnly?choices[i]==='Lift recovery':selected.includes(choices[i]))
+   el('filters').open=false
    showView()
    el('options').hidden=false
+   el('setupScroll').scrollTop=0
+   el('home').inert=true
  }
- el('cancelOptions').onclick=()=>el('options').hidden=true
+ el('cancelOptions').onclick=()=>{
+   recordingFile=null;el('fileName').textContent=''
+   el('options').hidden=true;el('home').inert=false
+ }
  el('startReplay').onclick=()=>{
    sideView=el('cameraView').value==='side'
-   saveSide=el('sideRecord').checked
+   recording=saveSwitch.checked
    selected=choices.filter((c,i)=>el(ids[i]).checked)
    try{
      localStorage.setItem('cameraView',sideView?'side':'rear')
-     localStorage.setItem('saveSide',saveSide?'yes':'no')
+     localStorage.setItem(sideView?'saveSide':'saveRear',recording?'yes':'no')
      localStorage.setItem('replayPicks',JSON.stringify(selected))
    }catch{}
-   el('options').hidden=true
-   start()
+   const file=recordingFile
+   el('cancelOptions').onclick()
+   start(file)
  }
  let session=null,dbPromise,view=0,playback=0,activeURL,exporting=false
  function database(){
@@ -109,7 +139,7 @@ else {
  }
  function begin(game){
    game.reviewFirst=sideView
-   game.picks=sideView?(saveSide?['All swings']:[]):selected.slice();game.clips=[]
+   game.picks=!recording?[]:sideView?['All swings']:selected.slice();game.clips=[]
    if(!game.picks.length)return
    const canvas=document.createElement('canvas')
    canvas.width=640;canvas.height=360
@@ -121,7 +151,8 @@ else {
      const filter={smash:'Smash attempts',drop:'Drops','short serve':'Serves','long serve':'Serves',
        drive:'Drives',push:'Pushes',block:'Blocks','net shot':'Net shots','cross-net':'Net shots',
        unsure:'Uncertain'}[r?.shot||'unsure']
-     if(r&&!c.names.length&&!s.game.picks.includes('All swings')&&!s.game.picks.includes(filter))continue
+     const recovery=s.game.picks.includes('Lift recovery')&&r?.recovery
+     if(r&&!recovery&&!c.names.length&&!s.game.picks.includes('All swings')&&!s.game.picks.includes(filter))continue
      const id=s.game.date+'-'+s.seq++
      const meta={id,label:c.label,at:c.at,swing:c.swing,state:'pending'}
      if(r)Object.assign(meta,{shot:r.shot||'unsure',score:r.score,index:r.index,hand:r.hand,version:r.version,trainable:!!r.seq})
@@ -131,6 +162,7 @@ else {
        frames=frames.filter(f=>f.blob)
        if(frames.length<2)throw Error('Short clip')
        await query('put',id,r?.seq?{frames,seq:r.seq}:frames)
+       if(recovery&&frames[0].t<=c.swing-.65&&frames.at(-1).t>=c.swing+1.15)meta.recovery=recovery
        meta.state='ready'
      }).catch(()=>meta.state='failed'))
    }
@@ -286,11 +318,34 @@ else {
    }
  }
  let currentGame,tab='All'
+ function showRecovery(game){
+   const enabled=!game.reviewFirst&&game.picks?.includes('Lift recovery')
+   el('recovery').hidden=!enabled
+   if(!enabled)return []
+   const {candidates,lifts,count,crossed}=RecoveryCoach.review(game.clips||[])
+   const enough=count>=3
+   el('recoveryTitle').textContent=enough?'Lift recovery · Halfway back on '+crossed+' of '+count+' lifts':
+     'Lift recovery · '+count+' of 3 lifts confirmed'
+   el('recoveryCue').textContent=enough?
+     (crossed<count?'Compare where you stayed wide with your partner’s position. ':'Check where your first step takes you. ')+
+     'Try six lifts with a partner alternating the next feed between the middle and sideline. Count how many second shots you control.':
+     candidates.length?'Play each wide movement and submit the shot you see. Three confirmed lifts from one player selection unlock a drill.':
+     'No usable movements yet. Keep the camera still and the player in view before and after each lift.'
+   el('recoveryOpen').hidden=!candidates.length
+   el('recoveryOpen').textContent=enough?'Watch lifts and review more':'Review movements'
+   el('recoveryOpen').onclick=()=>{
+     if(exporting)return
+     tab='Recovery';render(game);el('highlights').scrollIntoView({block:'start'})
+   }
+   // Keep unconfirmed examples accessible after the first three submissions.
+   return enough?[...lifts,...candidates.filter(c=>!lifts.includes(c))]:candidates
+ }
  function render(game){
    if(currentGame!==game){currentGame=game;tab='All'}
    stopPlayer()
    const token=++view,box=el('clipList')
    box.replaceChildren()
+   const evidence=showRecovery(game)
    el('highlights').hidden=!game.picks?.length
    if(!game.picks?.length)return
    const clips=game.clips||[]
@@ -301,6 +356,8 @@ else {
      Reviewed:clips.filter(c=>c.review&&c.review!=='unsure')
    }
    const tabs=el('clipFilters')
+   if(evidence.length)filters.Recovery=evidence
+   if(!filters[tab])tab='All'
    tabs.hidden=!clips.length
    tabs.replaceChildren()
    for(const [key,items] of Object.entries(filters)){
@@ -318,6 +375,7 @@ else {
    const message=!clips.length?'No matching movements detected.':
      !visible.length?(tab==='Uncertain'?'No uncertain clips left to review.':'No clips in this view.'):
      tab==='Uncertain'?'Choose a suggestion or a different shot, then tap Submit.':
+     tab==='Recovery'?'Times start at the detected swing. Stance narrows when visible ankle spacing drops by 30%.':
      tab==='Returns'?'Drives, pushes, blocks, drops and net shots.':
      game.reviewFirst?'Side view · Use the replay to confirm each shot.':
      'Unsaved clips stay with the last 10 matches.'
@@ -327,12 +385,21 @@ else {
      row.className='clip'
      let armed=false
      const title=document.createElement('span')
-     title.textContent=matchClock(c.at)+' · '+(c.review||c.shot||c.label)+(c.review&&c.review!=='unsure'?' · reviewed':'')+
+     title.textContent=matchClock(c.at+(game.videoStart||0))+' · '+(c.review||c.shot||c.label)+(c.review&&c.review!=='unsure'?' · reviewed':'')+
      (c.variation?' · '+c.variation:'')+(!c.review&&c.shot!=='unsure'&&Number.isFinite(c.score)?' · '+Math.round(c.score*100)+'%':'')
      row.append(title);box.append(row)
      if(c.state!=='ready'){
        row.append({saved:'Saved to Gallery',deleted:'Deleted',pending:'Preparing…',failed:'Clip unavailable'}[c.state])
        continue
+     }
+     if(c.recovery&&tab==='Recovery'){
+       const timing=document.createElement('div')
+       const {halfMs,narrowMs}=c.recovery
+       const seconds=ms=>(ms/1000).toFixed(2)+' s'
+       timing.className='timing'
+       timing.textContent=(halfMs==null?'No sustained halfway return seen':'Halfway back in '+seconds(halfMs))+
+         (narrowMs==null?'':' · Stance narrowed in '+seconds(narrowMs))
+       box.append(timing)
      }
      if(c.shot)reviewRow(c,game,box)
      for(const name of ['Play','Keep in Gallery','Delete']){

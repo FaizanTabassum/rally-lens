@@ -1,12 +1,72 @@
-# Rally Lens for Android 0.15
+# Rally Lens for Android 0.20
 
-## Phase 21 preview
+## Import a video
 
-Tap the number on the player you want to follow. If a distant player has no number, tap their chest. The blue box shows where the pose model will look. Tap the number that appears on your player to start counting. The first tap alone never starts a match in this mode. Tap outside the box to return to the full camera view, then select again. The box stays fixed while the player moves. Replays still include the entire scene.
+1. On **Home**, tap **Import video**. Choose one recording in the Android file picker. For best compatibility, use an H.264 MP4 saved on the device.
+2. Choose the camera angle, racket hand and replay settings. Turn off **Save replays** for stats only. To review **Lift recovery**, use a steady rear view with the player’s feet visible and enable that replay filter.
+3. Tap **Open video**. The first frame is paused. Scrub to a rally or use **Play** and **Pause** to find a clear view of your player.
+4. Tap the player’s number. Analysis starts at 0.5×. You can pause or switch between 0.25×, 0.5× and 1×. Seeking locks after selection to avoid counting a rally twice. The player keeps the same number while out of frame. Counting resumes when the tracker can match them again. Use **Change player** to reset the selection manually.
+5. Let the video finish or tap **End match** for a report. Match duration follows the recording from your first selection. Replay times refer to the original video so you can find each swing again.
 
-If **Red shoes** appears at selection, the tracker checks for red near a visible foot before accepting later poses. Hidden feet can pause tracking. A teammate wearing similar shoes can still confuse it. After a lost lock, wait until the players separate and select your player again.
+Keep the app open during analysis. Switching apps pauses playback. Open the app again and tap **Play** to continue. Slower speeds give the detector more time per frame on busy phones.
 
-Counting pauses when two poses overlap in the blue box. With **Red shoes** active, the tracker can resume within 650 ms if two consecutive samples show one clear shoe match at a similar size and position. Strongly conflicting shirt colours block recovery. The app clears the motion history before it resumes counting.
+The picker gives Rally Lens access to the chosen file without requiring camera access. Analysis runs locally. The app needs internet access to load the pose detector and does not upload the recording. The match history omits the source filename and path.
+
+## Set up a match
+
+1. From **Home**, tap **Set up match**. Select the camera angle and racket hand.
+2. Turn **Save replays** off for stats only. Turn it on and open **Shot types** to pick clips. The side view captures all swings for later review.
+3. Tap **Start camera**. The phone turns to landscape. Tap the number on your player. **Tracking** means the camera sees the player. **Paused** means counting stopped while the match clock continues.
+4. Tap **End match** to see the report. Use **Matches** for your recent reports and seven days of activity from the last ten reports. Watch recordings stay separate.
+
+Use **Coach** to start a lift drill. The drill explicitly selects lift replays in setup. Before recording, get permission from everyone in view.
+
+## 0.19 tracking checks
+
+These local development checks use cached poses and matching camera pixels from 44 practice and 36 tournament excerpts. To test recovery, remove detections for one second at two different offsets, then compare the resumed torso centre with the earlier uninterrupted track. The comparison requires an existing reference track shortly after return. The same excerpts are reused at 15 and 30 samples per second. These are simulated interruptions, with no independent identity labels or live phone timing.
+
+| Source | 15 fps returns | 30 fps returns | Previous version |
+| --- | ---: | ---: | ---: |
+| Practice | 61/70 | 67/71 | 0/141 |
+| Tournament | 27/36 | 31/35 | 0/71 |
+
+Across those tests 186 of 212 trials recovered within the first second after the gap. The other 26 stayed unconfirmed in the comparison window. All compared returns were within a quarter of a torso length of the reference. The full-court search outside a focus crop was tested separately with simulated camera inputs.
+
+On uninterrupted 30 fps excerpts, contacts matched within 200 ms improved from 46 to 48 of 63 on practice footage and from 12 to 15 of 62 on tournament footage. Unmatched detections stayed at 20 for practice and increased from 43 to 49 for tournament footage. Greater tracking coverage also exposes more noisy swings. Review the suggested contacts before using them for coaching.
+
+## Phase 22 · Recovery after a lift
+
+1. Fix the camera behind the court. Keep the player and their feet in view. Choose **Behind court** and check **Lift recovery**. This saves silent replays of substantial sideways movements, including swings that might turn out to be other shots. You can leave the other replay filters unchecked.
+2. Tap the same player and record a series of lifts. Leave space for a second shot after each lift. Select **End match**, then **Review movements**. Watch each replay, select the shot you saw and tap **Submit**. A model suggestion alone does not count.
+3. After three confirmed lifts from one player selection, the report shows the number of halfway returns and suggests a six-feed drill. **Watch lifts and review more** opens the evidence. Changing labels or removing clips updates the summary. A new selection starts another group. If there are multiple groups the report uses the one with the most confirmed lifts.
+
+**Halfway back** measures sideways torso movement toward the position seen 0.59–0.81 seconds before the trigger. The player must move at least 0.8 torso lengths in the image. The tracker looks for a sustained halfway return in the following 1.2 seconds. It drops incomplete windows, overlapping swings, ambiguous crossings and large gaps or jumps. **Stance narrowed** requires a sustained 30% decrease in visible ankle spacing relative to torso size after a wide stance. Missing ankle evidence leaves the timing blank. These comparisons cannot determine whether a player covered the correct lane. In doubles, check the partner and the next shot before changing position.
+
+The coaching logic runs on the phone. It keeps recent positions in memory and adds only the two timings and a selection number to eligible replay records. Existing replay and training settings still apply. Side view and stats-only sessions do not generate recovery coaching.
+
+### Shuttle trail
+
+In the focus box, **Yellow shuttle** remains the default. A high yellow spot and visible rising arm can now flag a jumping overhead for smash review. **White · preview** looks for a moving bright patch with a consistent path. It affects only the overlay. White objects and camera movement can produce false trails. The rest of the swing detector continues to use pose motion in that mode.
+
+### Local replay checks
+
+On the existing 44 practice excerpts at 30 samples/s, 46 of 63 marked contacts matched within 200 ms, up from 45. Unmatched triggers stayed at 20. At 15 samples/s the count rose from 44 to 45 with 11 unmatched triggers. The smash filter found four of eight marks at both rates. The 36 tournament excerpts retained their earlier trigger counts. These are development checks on familiar recordings.
+
+Eight practice lifts had usable movement windows at 30 samples/s and seven at 15. Only one tournament lift qualified per rate. The analysis used existing reference labels and combined separate excerpts. A live phone session requires user confirmation within one player selection. Live speed, identity through a full match and white shuttle accuracy remain unverified.
+
+Run `node android/test-recovery.js`, `node android/test-live.js`, `node android/test-replay.js` and `node mobile/test.js`. On a phone, verify the drill appears after three confirmed lifts and disappears if one of those three is corrected. Check that the images are aligned after a pause and that a side-view session has no coaching card.
+
+## Tracking and replay setup
+
+Tap the number on the player you want to follow. If a distant player has no number, tap their chest. The blue box shows where the pose model will look. Tap the number that appears on your player to start counting. The first tap alone never starts a match in this mode. Before selecting, tap outside the box to reset focus. After selection, use **Change player** to unlock it. Replays still include the entire scene.
+
+### Returning to the court
+
+The selected number stays reserved for the match. When tracking pauses, the timer keeps going and no new swings are counted. Wait for your number and the skeleton to return. Camera taps cannot accidentally switch players. **Change player** clears the selection and starts a new coaching group on the next tap. The match totals continue.
+
+For short gaps the tracker uses position and size, plus red shoes when detected in focus mode. After a longer absence it checks torso and shorts colours, size, competing players and visible shoe cues over three consecutive detections. If a focus crop stays empty the camera also checks the wider court. Selection data stays in memory and clears on a player change or when the match ends. Similar outfits, poor lighting or an obstructed player can still cause a missed return or a wrong match. Use **Change player** if that happens.
+
+The existing pose classifier works on completed swing windows in a local worker. If the worker fails or takes too long, the camera thread completes the prediction before replay filtering or the match report. The video encoder in research is a separate desktop experiment.
 
 An **amber ring and trail** in the live focus box mark a moving yellow shuttle candidate. The ring disappears when the tracker lacks a fresh observation. White shuttles receive no colour assistance. Yellow rackets, clothing and court details can fool the tracker. The gold trail in the [example clips](../README.md#watch-the-tracker) follows the wrist.
 
@@ -14,7 +74,7 @@ The detector uses movement near the hands to help time quick reaches and short s
 
 ### Camera views and review
 
-The side or diagonal view keeps automatic shot names out of the report until the player confirms them. Select **Save all swings for review** to capture silent replays or turn it off for movement stats. Behind-court mode remembers its own filters. Its **Uncertain** filter includes swings with missing pose coverage. Both modes require network access for the camera pose library and model.
+The side or diagonal view keeps automatic shot names out of the report until the player confirms them. Turn on **Save replays** to capture silent replays or turn it off for movement stats. Behind-court mode remembers its own filters. Its **Uncertain** filter includes swings with missing pose coverage. Both modes require network access for the camera pose library and model.
 
 During shot review, choose **Uncertain** to see unresolved replays. **Go to swing** pauses at the saved frame nearest the motion trigger. The trigger can precede or follow racket contact. Tap a suggested label or choose any shot, then tap **Submit**. Suggestions alone do not change the summary. Replays from older versions without a trigger timestamp still play normally.
 
@@ -57,9 +117,7 @@ Run `node android/test-live.js` for overlap recovery, shirt conflicts, moving an
 
 ## Standard phone build
 
-The standard phone build uses dev.rallylens. The app opens directly into a
-landscape-only live camera practice screen. It does not import or upload
-video files. This build does not ship match footage or keys.
+The standard phone build uses dev.rallylens. The app opens on Home. The live camera and landscape recordings use landscape. Portrait recordings stay upright. This build does not ship match footage or keys.
 
 ## Build from the repository root
 
@@ -68,8 +126,11 @@ Set `JAVA_HOME` to JDK 17 or later. Use Bash on macOS or Linux with zip availabl
 
     node android/test-live.js
     node android/test-replay.js
+    node android/test-recovery.js
     node mobile/test.js
     ./android/build-apk.sh
+
+The script uses `artifacts/mobile.json` by default. Set `RALLY_STROKES` to an absolute model path to override it. The published 0.20 test APKs use the same Phase 17 stroke model as 0.19. The optional V-JEPA experiment runs separately on a computer.
 
 The script verifies android/build/Rally-Lens.apk. It creates a local
 debug key on first use. Keep it private. Set RALLY_LENS_DEBUG_KEYSTORE
@@ -78,46 +139,46 @@ as production releases.
 
 ## Collaboration handoff
 
-- Edit the live camera tracker in android/assets/. It loads MediaPipe over
+- Edit the shared camera and video tracker in android/assets/. It loads MediaPipe over
   HTTPS and uses wrist-motion heuristics. The laptop v9 model only supplies
   predictions through imported event CSVs.
-- Tap a numbered torso after starting. The check mark and skeleton show the
-  selected player. Numbers are frame-local selection aids. Up to four poses
-  are considered. Re-tap after lost lock or close crossings. Counters cover
+- Tap a numbered torso after starting. The selected number and skeleton
+  identify the tracked player. Up to four poses are considered. Wait for
+  re-entry or use **Change player**. Counters cover
   the session, including any manual changes of target. These are motion
   estimates, not confirmed contacts or full stroke classifications.
-- The Java host handles camera permission and asset access. Coordinate changes
+- The Java host handles camera permission, the Android video picker and asset access. Coordinate changes
   here if adding native speech or Wear OS services.
 - Use separate feature branches for concurrent changes. Run the JS tests
   and rebuild after merging. Keep private videos and signing files out of Git.
 
 ## Device checklist
 
-1. Launch in landscape, grant camera access and verify the pose overlay.
+1. Launch in portrait, open setup, start the camera and grant camera access. Check that the view rotates to landscape and the pose overlay aligns.
 2. Stop and restart a session. Check that camera access ends and counters reset.
 3. Deny camera permission and verify the app explains how to retry.
-4. Tap a distant unnumbered player, then their number. Check that the overlay aligns with the full image and the saved replay still includes the full court. Try a crossing, tap outside to reset, then confirm the next session starts without a focus box.
+4. Tap a distant unnumbered player, then their number. Check that the overlay aligns with the full image and the saved replay still includes the full court. Try a crossing and a long exit. Check the number when you return. Tap outside the player and verify it stays selected, then use **Change player** and verify the next session starts without a focus box.
 5. Compare a short serve, a long follow-through and two quick returns against saved replays. Repeat with both racket hands and with white and yellow shuttles.
+6. Deny camera permission, cancel the video picker once, then import a portrait and a landscape recording. Seek to a known time before selecting. Pause, switch apps, resume and confirm replay times at two speeds. Check both End match and automatic completion, then start a fresh camera session.
 
 ## Match reports
 
-Start the camera, tap the player, then choose End match. The
+Start the camera or open a recording, tap the player, then choose End match. The
 clock starts at first selection and includes periods without tracking.
-Keep the same player throughout, including after a lost lock. Backgrounding
-the activity also ends capture. The last ten finished reports are kept in
+Keep the same player throughout, including after a lost lock. Switching apps ends live capture and pauses imported video. The last ten finished reports are kept in
 WebView local storage. Clearing app data removes them. The chart groups
 candidate swings by elapsed time, including a possibly shorter final bin.
 Target visibility estimates tracked time from consecutive pose frames.
 
 ## Replay review
 
-Set up match opens a remembered checklist (smashes by default). With no
-boxes checked the app skips replay capture. Candidate filters apply only to
+**Set up match** remembers your checklist (smashes by default). To skip capture,
+turn off **Save replays**. This keeps your shot choices for the next session. Candidate filters apply only to
 replays. The graph still uses the three original swing categories. Underhand
 swings after a pause and slower overheads are rough serve and drop candidates.
 They may overlap, and a missed swing creates no clip.
 
-The rolling buffer samples silent 640×360 JPEGs from the camera at up to
+The rolling buffer samples silent 640×360 JPEGs from either video source at up to
 about 16 fps, limited by the pose loop. Each selected event keeps up to two
 seconds before and 1.5 seconds after it, truncated at session boundaries.
 Private IndexedDB clips expire with the last ten reports. Review below the
@@ -126,7 +187,7 @@ an H.264 MP4 into Movies/Rally Lens through MediaStore on Android 10+.
 Saving removes the temporary copy after publication. Record with consent.
 
 Run node android/test-live.js and node android/test-replay.js. On device,
-check the first and last clips, portrait-free landscape playback, overlapping
+check the first and last clips, portrait and landscape playback, overlapping
 shots, storage-full handling, and Gallery playback after restarting the app.
 
 See [mobile stroke learning](../MOBILE_TRAINING.md) for reviews and training.
