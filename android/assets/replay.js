@@ -13,7 +13,7 @@ class ReplayBuffer {
   mark(t,at,candidates,result){
     const names=candidates.filter(k=>this.selected.includes(k))
     if(!result&&!names.length&&!this.selected.includes('All swings'))return
-    this.pending.push({at,result,names,end:t+1.5,label:names.join(' / ')||candidates[0],
+    this.pending.push({at,swing:t,result,names,end:t+1.5,label:names.join(' / ')||candidates[0],
       frames:this.ring.filter(f=>t-f.t<=2)})
   }
   take(t){
@@ -25,19 +25,41 @@ class ReplayBuffer {
 if(typeof module!=='undefined')module.exports=ReplayBuffer
 else {
  const el=id=>document.getElementById(id)
- const choices=['Smash attempts','Backhands','Serves','Drops','Other swings','All swings']
+ const choices=['Smash attempts','Backhands','Serves','Drops','Other swings','All swings','Drives','Pushes','Blocks','Net shots','Uncertain']
+ const returns=['drive','push','block','drop','net shot','cross-net']
  const ids=choices.map((_,i)=>'pick'+i)
  let selected=['Smash attempts']
  try{selected=JSON.parse(localStorage.getItem('replayPicks')||'null')||selected}catch{}
- const selectedNow=()=>choices.filter((c,i)=>el(ids[i]).checked)
+ let sideView=false,saveSide=true
+ try{
+   sideView=localStorage.getItem('cameraView')==='side'
+   saveSide=localStorage.getItem('saveSide')!=='no'
+ }catch{}
+ function showView(){
+   const side=el('cameraView').value==='side'
+   el('viewHint').textContent=side?'Side view · Only shots you confirm enter the shot summary.':
+      'Choose replays to save. Leave all unchecked for stats only.'
+   el('sidePicks').hidden=!side
+   el('rearPicks').hidden=side
+ }
+ el('cameraView').onchange=showView
  function choose(){
+   el('cameraView').value=sideView?'side':'rear'
+   el('sideRecord').checked=saveSide
    ids.forEach((id,i)=>el(id).checked=selected.includes(choices[i]))
+   showView()
    el('options').hidden=false
  }
  el('cancelOptions').onclick=()=>el('options').hidden=true
  el('startReplay').onclick=()=>{
-   selected=selectedNow()
-   try{localStorage.setItem('replayPicks',JSON.stringify(selected))}catch{}
+   sideView=el('cameraView').value==='side'
+   saveSide=el('sideRecord').checked
+   selected=choices.filter((c,i)=>el(ids[i]).checked)
+   try{
+     localStorage.setItem('cameraView',sideView?'side':'rear')
+     localStorage.setItem('saveSide',saveSide?'yes':'no')
+     localStorage.setItem('replayPicks',JSON.stringify(selected))
+   }catch{}
    el('options').hidden=true
    start()
  }
@@ -86,20 +108,24 @@ else {
    }catch{}
  }
  function begin(game){
-   game.picks=selected.slice();game.clips=[]
-   if(!selected.length)return
+   game.reviewFirst=sideView
+   game.picks=sideView?(saveSide?['All swings']:[]):selected.slice();game.clips=[]
+   if(!game.picks.length)return
    const canvas=document.createElement('canvas')
    canvas.width=640;canvas.height=360
-   session={game,canvas,buffer:new ReplayBuffer(selected),last:-Infinity,writes:[],seq:0}
+   session={game,canvas,buffer:new ReplayBuffer(game.picks),last:-Infinity,writes:[],seq:0}
  }
  function flush(s,t){
    for(const c of s.buffer.take(t)){
      const r=c.result
-     const filter={smash:'Smash attempts',drop:'Drops','short serve':'Serves','long serve':'Serves'}[r?.shot]
+     const filter={smash:'Smash attempts',drop:'Drops','short serve':'Serves','long serve':'Serves',
+       drive:'Drives',push:'Pushes',block:'Blocks','net shot':'Net shots','cross-net':'Net shots',
+       unsure:'Uncertain'}[r?.shot||'unsure']
      if(r&&!c.names.length&&!s.game.picks.includes('All swings')&&!s.game.picks.includes(filter))continue
      const id=s.game.date+'-'+s.seq++
-     const meta={id,label:c.label,at:c.at,state:'pending'}
+     const meta={id,label:c.label,at:c.at,swing:c.swing,state:'pending'}
      if(r)Object.assign(meta,{shot:r.shot||'unsure',score:r.score,index:r.index,hand:r.hand,version:r.version,trainable:!!r.seq})
+     if(meta.shot==='unsure'&&r?.ranked?.length)meta.options=r.ranked
      s.game.clips.push(meta)
      s.writes.push(Promise.all(c.frames.map(async f=>({t:f.t,blob:await f.blob}))).then(async frames=>{
        frames=frames.filter(f=>f.blob)
@@ -142,10 +168,10 @@ else {
    playback++;el('screen').hidden=true
    if(activeURL)URL.revokeObjectURL(activeURL)
    activeURL=null
-   for(const id of ['prevFrame','nextFrame','pauseReplay','speedReplay'])el(id).onclick=null
+   for(const id of ['prevFrame','nextFrame','pauseReplay','speedReplay','jumpSwing'])el(id).onclick=null
    el('still').removeAttribute('src')
  }
- function play(frames){
+ function play(frames,swing){
    el('screen').hidden=false
    let i=0,paused=false,speed=1
    const pause=el('pauseReplay'),rate=el('speedReplay')
@@ -161,6 +187,12 @@ else {
      if(!paused&&!end)setTimeout(()=>{
        if(token===playback){i++;show()}
      },Math.max(1,(frames[i+1].t-frames[i].t)*1000/speed))
+   }
+   const jump=el('jumpSwing')
+   jump.hidden=!Number.isFinite(swing)||swing<frames[0].t-.2||swing>frames.at(-1).t+.2
+   jump.onclick=()=>{
+     i=frames.reduce((best,f,j)=>Math.abs(f.t-swing)<Math.abs(frames[best].t-swing)?j:best,0)
+     paused=true;show()
    }
    el('prevFrame').onclick=()=>{paused=true;i=Math.max(0,i-1);show()}
    el('nextFrame').onclick=()=>{paused=true;i=Math.min(frames.length-1,i+1);show()}
@@ -195,7 +227,7 @@ else {
    const select=document.createElement('select')
    select.setAttribute('aria-label','Correct stroke')
    const details=window.strokeDetails||{}
-   const manual=['flick serve','drive serve','defensive return','intercept','other stroke','pickup','no hit','unsure']
+   const manual=['flick serve','drive serve','defensive return','intercept','mishit','other stroke','pickup','no hit','unsure']
    for(const shot of new Set([...window.strokeWeights.labels,...manual]))select.append(new Option(shot,shot))
    select.value=c.review||c.shot
    const side=document.createElement('select')
@@ -217,7 +249,24 @@ else {
    const changed=()=>{ok.textContent='Submit';note.textContent=''}
    select.onchange=()=>{variants();changed()}
    side.onchange=variation.onchange=changed
-   note.textContent=c.review?'Reviewed':c.trainable?'':'Limited pose · stats only'
+   note.textContent=c.review&&c.review!=='unsure'?'Reviewed':c.trainable?'':'Limited pose · stats only'
+   if((c.review||c.shot)==='unsure'&&c.options?.length){
+     const options=document.createElement('div')
+     options.className='alternatives'
+     options.append('Check the replay')
+     for(const choice of c.options){
+       if(!window.strokeWeights.labels.includes(choice.shot)||!Number.isFinite(choice.score))continue
+       const button=document.createElement('button')
+       button.textContent=game.reviewFirst?choice.shot:choice.shot+' · '+Math.round(choice.score*100)+'%'
+       button.setAttribute('aria-label','Choose '+choice.shot+' for review')
+       button.onclick=()=>{
+         select.value=choice.shot;select.onchange()
+         note.textContent='Tap Submit to save'
+       }
+       options.append(button)
+     }
+     box.append(options)
+   }
    div.append(select,side,variation,ok,note);box.append(div)
    ok.onclick=async()=>{
      if(exporting||c.state!=='ready')return
@@ -227,7 +276,7 @@ else {
          const data=await query('get',c.id)
          if(!data?.seq||!window.GalleryWriter.review(JSON.stringify({
            id:c.id,match:game.date,at:c.at,hand:c.hand,version:c.version,
-           predicted:c.shot,shot:select.value,side:side.value,variation:variation.value,seq:data.seq
+           camera:game.reviewFirst?'side':game.reviewFirst===false?'rear':'unknown',predicted:c.shot,shot:select.value,side:side.value,variation:variation.value,seq:data.seq
          })))throw Error('Storage failed')
        }
        c.review=select.value;c.side=side.value;c.variation=variation.value
@@ -236,21 +285,49 @@ else {
      finally{ok.disabled=false}
    }
  }
+ let currentGame,tab='All'
  function render(game){
+   if(currentGame!==game){currentGame=game;tab='All'}
    stopPlayer()
    const token=++view,box=el('clipList')
    box.replaceChildren()
    el('highlights').hidden=!game.picks?.length
    if(!game.picks?.length)return
    const clips=game.clips||[]
-   el('clipNote').textContent=game.captureError?'Some frames could not be captured.':
-     clips.length?'Review each candidate. Unsaved clips stay with the last 10 matches.':'No matching movements detected.'
-   for(const c of clips){
+   const filters={
+     All:clips,
+     Uncertain:clips.filter(c=>c.state==='ready'&&(c.review||c.shot)==='unsure'),
+     Returns:clips.filter(c=>returns.includes(c.review||c.shot)),
+     Reviewed:clips.filter(c=>c.review&&c.review!=='unsure')
+   }
+   const tabs=el('clipFilters')
+   tabs.hidden=!clips.length
+   tabs.replaceChildren()
+   for(const [key,items] of Object.entries(filters)){
+     const button=document.createElement('button')
+     button.textContent=key+'  '+items.length
+     button.setAttribute('aria-pressed',String(tab===key))
+     button.onclick=()=>{
+       if(exporting||key===tab)return
+       tab=key;render(game)
+       el('highlights').scrollIntoView({block:'start'})
+     }
+     tabs.append(button)
+   }
+   const visible=filters[tab]
+   const message=!clips.length?'No matching movements detected.':
+     !visible.length?(tab==='Uncertain'?'No uncertain clips left to review.':'No clips in this view.'):
+     tab==='Uncertain'?'Choose a suggestion or a different shot, then tap Submit.':
+     tab==='Returns'?'Drives, pushes, blocks, drops and net shots.':
+     game.reviewFirst?'Side view · Use the replay to confirm each shot.':
+     'Unsaved clips stay with the last 10 matches.'
+   el('clipNote').textContent=(game.captureError?'Some frames could not be captured. ':'')+message
+   for(const c of visible){
      const row=document.createElement('div')
      row.className='clip'
      let armed=false
      const title=document.createElement('span')
-     title.textContent=matchClock(c.at)+' · '+(c.review||c.shot||c.label)+
+     title.textContent=matchClock(c.at)+' · '+(c.review||c.shot||c.label)+(c.review&&c.review!=='unsure'?' · reviewed':'')+
      (c.variation?' · '+c.variation:'')+(!c.review&&c.shot!=='unsure'&&Number.isFinite(c.score)?' · '+Math.round(c.score*100)+'%':'')
      row.append(title);box.append(row)
      if(c.state!=='ready'){
@@ -278,7 +355,7 @@ else {
              const frames=data?.frames||data
              if(token!==view||c.state!=='ready')return
              if(!frames)throw Error('Missing clip')
-             if(name==='Play'){play(frames);el('screen').scrollIntoView({block:'nearest'});return}
+             if(name==='Play'){play(frames,c.swing);el('screen').scrollIntoView({block:'nearest'});return}
              if(exporting)return
              exporting=true;button.textContent='Saving…'
              el('picker').disabled=el('closeReport').disabled=true

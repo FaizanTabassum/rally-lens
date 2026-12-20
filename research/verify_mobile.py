@@ -25,6 +25,11 @@ def parity(path, x):
     np.testing.assert_allclose([r['score'] for r in result], probs.max(1), atol=1e-7)
     np.testing.assert_array_equal([r['shot'] for r in result],
                                   np.where(probs.max(1) >= .7, labels, 'unsure'))
+    top2 = np.argsort(-probs, axis=1, kind='stable')[:,:2]
+    np.testing.assert_array_equal([[v['shot'] for v in r['ranked']] for r in result],
+                                  np.asarray(m['labels'])[top2])
+    np.testing.assert_allclose([[v['score'] for v in r['ranked']] for r in result],
+                               np.take_along_axis(probs, top2, axis=1), atol=1e-7)
     return len(result)
 
 

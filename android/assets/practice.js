@@ -9,30 +9,53 @@ function live(on){
 }
 const net=new StrokeNet(window.strokeWeights);
 const lock=new PlayerLock();
+let detail;
 let match=null,until=-1,estimateUntil=-1;
 const now=()=>performance.now()/1000;
-function resetMotion(){
-  net.clear();detector.reset();personal.samples=[];lastEvent='';until=-1;
+function resetMotion(samePlayer=false){
+  net.clear();detector.reset(samePlayer);personal.samples=[];lastEvent='';until=-1;
   $('#personal').hidden=true;
 }
 function pauseTracking(t){
   // A dropped frame must not erase the half-second post-contact window.
   // Never bridge a lost identity or a gap longer than pose interpolation allows.
-  if(!lock.target||t-lock.target.t>.2)resetMotion()
+  if(!lock.target||t-lock.target.t>.2)resetMotion(!!(lock.area&&lock.target))
   else $('#personal').hidden=true
 }
 canvas.onclick=e=>{
-  if(!stream)return;
+  if(!stream||!video.videoWidth||canvas.width!==video.videoWidth||canvas.height!==video.videoHeight)return;
   const r=canvas.getBoundingClientRect(),aspect=canvas.width/canvas.height;
   const h=Math.min(r.height,r.width/aspect);
   const x=(e.clientX-r.left-r.width/2)/h+aspect/2;
   const y=(e.clientY-r.top-r.height/2)/h+.5;
-  if(x>=0&&x<=aspect&&y>=0&&y<=1&&lock.select(x,y)){
+  if(x<0||x>aspect||y<0||y>1)return;
+  if(lock.area&&!lock.inFocus(x,y)){
+    lock.clear();resetMotion();
+  }else if(lock.select(x,y)){
     if(!match){match=new Match(now());window.replays.begin(match)}
     $('#stop').textContent='End match';
     resetMotion();
+  }else if(!lock.target){
+    lock.focusAt(x,y,canvas.width,canvas.height);
+    detail??=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+    detail.canvas.width=detail.canvas.height=lock.area.side;
+    resetMotion();
   }
 };
+function trackFrame(engine,t){
+  let input=video,pixels;
+  if(lock.area){
+    const {left,top,side}=lock.area;
+    detail.drawImage(video,left,top,side,side,0,0,side,side);
+    input=detail.canvas;
+    pixels=detail.getImageData(0,0,side,side).data;
+  }
+  const poses=engine.detectForVideo(input,performance.now()).landmarks;
+  const pose=lock.update(poses,t,canvas.width/canvas.height,pixels);
+  // A jump between track segments must never become a swing.
+  if(lock.recovered)resetMotion(true);
+  return {pose,pixels};
+}
 const detector=new SwingDetector();
 const personal=new PersonalTrainer(window.rallyModel);
 $('#personal').hidden=true;
@@ -53,6 +76,10 @@ async function poseModel(){
 }
 function draw(pose){
   ctx.clearRect(0,0,canvas.width,canvas.height);
+  if(lock.area){
+    const {left,top,side}=lock.area;
+    ctx.strokeStyle='#87dceb';ctx.lineWidth=3;ctx.strokeRect(left,top,side,side);
+  }
   for(const [i,p] of lock.people.entries()){
     const selected=p.pose===pose,r=Math.max(13,canvas.height*.031);
     ctx.fillStyle=selected?'#d5fb72':'#17221add';
@@ -80,7 +107,7 @@ function stopPractice(){
   if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
   video.pause();video.srcObject=null;video.removeAttribute('src');video.load();
   if(url)URL.revokeObjectURL(url);url=null;
-  lock.clear();resetMotion();draw(null);live(false);message(hint);
+  detail=null;lock.clear();resetMotion();draw(null);live(false);message(hint);
   $('#historyBtn').hidden=!hasReports;
   if(completed){window.replays.finish(completed);hasReports=true;window.saveMatch(completed)}
 }
@@ -110,16 +137,18 @@ async function start(){
         previous=video.currentTime;
         if(match)$('#elapsed').textContent=matchClock(now()-match.start);
         if(canvas.width!==video.videoWidth || canvas.height!==video.videoHeight){
+          lock.clear();resetMotion();
           canvas.width=video.videoWidth;canvas.height=video.videoHeight;
         }
         try{
           if(match)window.replays.capture(video,previous);
-          const poses=engine.detectForVideo(video,performance.now()).landmarks;
-          const p=lock.update(poses,previous,canvas.width/canvas.height);draw(p);
+          const {pose:p,pixels}=trackFrame(engine,previous);draw(p);
           if(!p){
             match?.frame(now(),false);
             pauseTracking(previous);
-            message(lock.target?'Target obscured · Counting paused':lock.lost?'Lock lost · Tap your player again':lock.people.length?'Tap your player’s chest to lock':'Looking for players…');
+            message(lock.target?'Target obscured · Counting paused':
+              lock.area?(lock.lost?'Lock lost · ':'')+'Tap a number to track or outside the box to reset':
+              lock.lost?'Lock lost · Tap your player again':'Tap a number to track or an unmarked player to focus');
           }else{
           net.observe(previous,p,canvas.width/canvas.height)
           const pending=net.waiting[0]
@@ -128,22 +157,22 @@ async function start(){
           if(pending?.result.shot){
             estimateUntil=previous+1.3
             $('#personal').hidden=false
-            $('#personal').textContent='#'+(pending.result.index+1)+' · '+pending.result.shot
+            $('#personal').textContent='#'+(pending.result.index+1)+' · '+(match.reviewFirst?'Review after play':pending.result.shot)
           }
           personal.observe(previous,p,$('#hand').value==='right'?'Right':'Left',canvas.width,canvas.height)
-          const kind=detector.update(previous,p,$('#hand').value,canvas.width/canvas.height);
+          const kind=detector.update(previous,p,$('#hand').value,canvas.width/canvas.height,lock.area,pixels);
           match.frame(now(),true,kind);
           if(kind){
-            const guess=personal.predict(previous)
+            const guess=match.reviewFirst?undefined:personal.predict(previous)
             const gap=match.events.length<2?Infinity:match.events.at(-1)[0]-match.events.at(-2)[0]
-            const result={index:match.events.length-1,gap,hand:$('#hand').value,version:net.model.version}
+            const result={index:match.events.length-1,gap,reviewFirst:match.reviewFirst,hand:$('#hand').value,version:net.model.version}
             match.results.push(result)
             net.waiting.push({t:previous,result})
             window.replays.mark(previous,match.events.at(-1)[0],detector,guess,result)
             if(guess){estimateUntil=previous+.5;$('#personal').hidden=false;$('#personal').textContent='Model estimate · '+guess}
             until=previous+.85;lastEvent=kind==='Smash attempts'?'Possible smash':kind==='Backhands'?'Possible backhand':'Swing';refresh()}
           if(previous>=until&&lastEvent){lastEvent=''}
-          message('Locked · '+(lastEvent?'#'+match.events.length+' '+lastEvent:
+          message((lock.redShoes?'Locked · Red shoes · ':'Locked · ')+(lastEvent?'#'+match.events.length+' '+lastEvent:
             p[$('#hand').value==='right'?16:15].visibility<.38?'Wrist hidden':'Ready · '+match.events.length+' swings'));
           }
         }catch(err){stopPractice();message('Pose tracking stopped: '+err.message);return}

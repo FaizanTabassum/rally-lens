@@ -18,6 +18,60 @@ assert(l.lost)
 assert.equal(l.update([b],.5,1),undefined)
 assert(l.select(.7,.6))
 assert.equal(l.update([b],1.3,1),undefined)
+
+const far=new Lock(),small=player(.5)
+small[23].y=small[24].y=.64
+small[29].y=small[30].y=small[31].y=small[32].y=.87
+far.focusAt(1.75,.01,1280,720)
+assert.deepEqual(far.area,{left:956,top:0,side:324,width:1280,height:720})
+const pixels=new Uint8ClampedArray(324*324*4)
+for(let y=270;y<294;y++)for(let x=150;x<175;x++)pixels[4*(324*y+x)]=180
+const centre=[1118/720,.57*324/720]
+far.update([small],0,1280/720,pixels)
+assert(far.inFocus(...centre))
+assert(!far.inFocus(.4,.5))
+assert(!far.select(.5,.57))
+assert(far.select(...centre))
+assert(far.redShoes)
+const mapped=far.update([small],.07,1280/720,pixels)
+assert.equal(mapped[0].x,1118/1280)
+assert.equal(mapped[0].y,162/720)
+assert.equal(small[0].x,.5)
+const plain=new Uint8ClampedArray(pixels.length)
+assert.equal(far.update([small],.14,1280/720,plain),undefined)
+assert(far.update([small],.21,1280/720,pixels))
+assert.equal(far.update([small],.4,1280/720,plain),undefined)
+assert.equal(far.update([small],.9,1280/720,plain),undefined)
+assert(far.lost)
+assert(far.select(...centre))
+assert(!far.redShoes)
+assert(far.update([small],1,1280/720,plain))
+far.clear()
+assert.equal(far.area,null)
+
+// A distant player can outrun the location gate. Require consecutive,
+// unambiguous footwear matches and discard the old velocity on recovery.
+{
+ const lock=new Lock(),moved=small.map(q=>({...q,x:q.x+.17}))
+ const shoe=new Uint8ClampedArray(pixels.length)
+ for(let y=270;y<294;y++)for(let x=205;x<230;x++)shoe[4*(324*y+x)]=180
+ lock.focusAt(1.75,.01,1280,720)
+ lock.update([small],0,1280/720,pixels)
+ assert(lock.select(...centre))
+ const sample=(t,poses=[moved],buf=shoe)=>lock.update(poses,t,1280/720,buf)
+ assert.equal(sample(.033),undefined)
+ assert.equal(sample(.067,[moved,moved]),undefined,'two shoe matches')
+ assert.equal(sample(.10),undefined)
+ assert.equal(sample(.133,[moved],plain),undefined,'shoe evidence disappeared')
+ assert.equal(sample(.167),undefined)
+ assert(sample(.20))
+ assert(lock.recovered)
+ assert.equal(lock.target.vx,0)
+ assert(sample(.233))
+ assert(!lock.recovered)
+ assert.equal(sample(.9),undefined)
+ assert(lock.lost)
+}
 for(const left of [false,true]){
  const det=new Detector()
  const step=(t,x,y)=>{
@@ -36,6 +90,75 @@ for(const left of [false,true]){
  assert.equal(step(2.5,0,.1),undefined)
 }
 console.log('Lock and repeated swing tests passed')
+
+// Reuse a 324 px crop at an offset from the camera origin, as in the live view.
+const area={left:478,top:198,width:1280,height:720,side:324}
+function patchAt(x,y=162,size=5){
+  const rgba=new Uint8ClampedArray(324*324*4)
+  for(let j=y;j<y+size;j++)for(let i=x;i<x+size;i++)
+    rgba.set([210,230,50,255],4*(324*j+i))
+  return rgba
+}
+for(const hand of ['left','right']){
+  const det=new Detector(),sign=hand==='right'?1:-1
+  function step(t,travel,pixels=plain,flip=false){
+    const p=player(.5)
+    p[11].x=.5+(flip ? .015 : -.015);p[12].x=1-p[11].x
+    p[23].y=p[24].y=.575
+    p[hand==='right'?16:15].x+=sign*travel*.06*720/1280
+    return det.update(t,p,hand,1280/720,area,pixels)
+  }
+  for(const spot of [plain,patchAt(125),patchAt(125,140,40),patchAt(2,2)]){
+    det.reset()
+    step(0,0,spot);step(.07,0,spot)
+    assert.equal(step(.14,.3,spot),undefined)
+  }
+  det.reset()
+  step(0,0,patchAt(125));step(.07,0,patchAt(145))
+  assert.equal(step(.14,0,patchAt(125)),undefined,'colour alone')
+  det.reset()
+  step(0,0,patchAt(125));step(.07,0,patchAt(145))
+  assert.equal(step(.14,.3,patchAt(125)),'Other swings')
+  det.reset()
+  step(0,-.6)
+  assert.equal(step(.1,.6,plain,true),undefined,'shoulder swap')
+  det.reset()
+  step(0,0);assert.equal(step(.1,1.2),'Other swings')
+  det.reset(true)
+  assert.equal(det.history.length,0)
+  step(.36,1.2)
+  assert.equal(step(.5,0),undefined,'follow-through')
+  step(.7,0);assert.equal(step(.83,1.2),'Other swings')
+  step(1.10,0,patchAt(125));step(1.17,0,patchAt(145))
+  assert.equal(step(1.24,.3,patchAt(125)),'Other swings','quick return')
+  det.reset()
+  step(1.3,0);assert.equal(step(1.4,1.2),'Other swings','new player')
+}
+console.log('Focused swing timing, mirrored hands, colour checks and follow-through passed')
+for(const hand of ['left','right']){
+ // A quick upward release may hide the racket wrist for the whole serve.
+ function compact(hz,move=true,rising=true){
+  const det=new Detector()
+  let result
+  for(let i=0;i<3;i++){
+   const p=player(.5)
+   p[23].y=p[24].y=.575
+   p[hand==='right'?16:15].visibility=.15
+   if(i===2&&move)p[hand==='right'?15:16].x+=.012
+   result=det.update(i/hz,p,hand,1280/720,area,
+     patchAt([142,145,178][i],[190,199,rising?176:210][i]))
+  }
+  if(result)assert(det.candidates.includes('Serves'))
+  return result
+ }
+ for(const hz of [15,30]){
+  assert.equal(compact(hz),'Other swings')
+  assert.equal(compact(hz,false),undefined,'stationary free hand')
+  assert.equal(compact(hz,true,false),undefined,'falling shuttle')
+ }
+ assert.equal(compact(5),undefined,'gap too long')
+}
+console.log('Fast recovery and compact serves at 15 and 30 Hz passed')
 const {Match,summarize}=require('./assets/report')
 const game=new Match(20)
 game.frame(20,true,'Smash attempts')
@@ -66,6 +189,35 @@ function boot(){
   }
   return {nodes,env}
 }
+// An unnumbered tap focuses the pose input. A second tap starts the match.
+const focused=boot(),screen=focused.nodes.canvas
+const patch={width:0,height:0,getContext:()=>({canvas:patch,drawImage(){},getImageData:()=>({data:pixels})})}
+focused.env.document.createElement=()=>patch.width?{}:patch
+focused.env.window.saveMatch=()=>{}
+Object.assign(focused.nodes.video,{videoWidth:1280,videoHeight:720})
+Object.assign(screen,{width:1280,height:720,getBoundingClientRect:()=>({left:0,top:0,width:640,height:400})})
+const runFocused=code=>vm.runInContext(code,focused.env)
+runFocused('stream={getTracks:()=>[]}')
+screen.onclick({clientX:500,clientY:5})
+assert.equal(runFocused('lock.area'),null)
+screen.onclick({clientX:500,clientY:180})
+assert.equal(runFocused('match'),null)
+assert.equal(patch.width,324)
+focused.env.engine={detectForVideo:input=>{
+  assert.equal(input,patch)
+  return {landmarks:[small]}
+}}
+runFocused('trackFrame(engine,.1)')
+screen.onclick({clientX:500,clientY:209})
+assert(runFocused('match && lock.redShoes'))
+const frame=runFocused('trackFrame(engine,.2)')
+assert.equal(frame.pose[0].x,1000/1280)
+assert.equal(frame.pixels,pixels)
+screen.onclick({clientX:20,clientY:180})
+assert(runFocused('match && !lock.area && !lock.target'))
+runFocused('stopPractice()')
+assert(runFocused('!detail && !match'))
+console.log('Distant player focus, shoe visibility and reset passed')
 const first=boot()
 vm.runInContext("match=new Match(0);match.frame(1,true,'Backhands');stopPractice()",first.env)
 assert.match(first.nodes.metrics.innerHTML,/Swings<\/small><strong>1</)
@@ -117,9 +269,16 @@ assert.equal(seq[0].length,24)
 assert(seq.flat().every(Number.isFinite))
 const result9={gap:1}
 net.waiting.push({t:.5,result:result9})
-net.predict=()=>({shot:'long serve'})
+net.predict=()=>({shot:'long serve',ranked:[{shot:'long serve'},{shot:'lift'}]})
 net.step(1)
 assert.equal(result9.shot,'unsure')
+assert.deepEqual(result9.ranked,[{shot:'lift'}])
+const reviewFirst={gap:Infinity,reviewFirst:true}
+net.waiting.push({t:.5,result:reviewFirst})
+net.step(1)
+assert.equal(reviewFirst.shot,'unsure')
+assert.equal(reviewFirst.ranked[0].shot,'long serve')
+assert.throws(()=>new Net({kind:'strokes',models:[{kind:'graph'}]}),/Incompatible/)
 net.clear()
 assert.equal(net.sequence(.5),undefined)
 console.log('Skeleton extraction and rapid exchange serve suppression passed')

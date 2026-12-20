@@ -1,6 +1,17 @@
 // Same coordinate order and interpolation as train_mobile.py and predict.features.
 class StrokeNet {
-  constructor(model){this.model=model;this.clear()}
+  constructor(model){
+    this.model=model
+    if(model.kind==='strokes'){
+      // Phase 17 phone exports contain only raw-pose temporal networks.
+      this.nets=model.models.map(m=>{
+        if(m.kind!=='tcn'||m.mean.length!==24||m.labels.join('|')!==model.labels.join('|'))
+          throw Error('Incompatible phone model')
+        return new StrokeNet(m)
+      })
+    }
+    this.clear()
+  }
   clear(){this.frames=[];this.waiting=[]}
   observe(t,p,aspect){
     const visible=p.filter(q=>q.visibility>.5)
@@ -70,13 +81,23 @@ class StrokeNet {
     })
     return z
   }
-  predict(seq){
-    const {kind,labels,mean,scale}=this.model
+  logits(seq){
+    if(this.nets){
+      const {bias,temperature}=this.model
+      const votes=this.nets.map(net=>net.logits(seq))
+      return bias.map((b,i)=>(b+votes.reduce((sum,v)=>sum+v[i],0)/votes.length)/temperature)
+    }
+    const {kind,mean,scale}=this.model
     const x=seq.map(row=>row.map((v,i)=>Math.min(6,Math.max(-6,(v-mean[i])/scale[i]))))
-    const z=kind==='tcn'?this.temporal(x):this.legacy(x)
+    return kind==='tcn'?this.temporal(x):this.legacy(x)
+  }
+  predict(seq){
+    const {labels}=this.model,z=this.logits(seq)
     const best=Math.max(...z),score=1/z.reduce((sum,v)=>sum+Math.exp(v-best),0)
-    const top=labels[z.indexOf(best)]
-    return {top,score,shot:score>=.7?top:'unsure'}
+    const ranked=labels.map((shot,i)=>({shot,score:Math.exp(z[i]-best)*score}))
+      .sort((a,b)=>b.score-a.score).slice(0,2)
+    const top=ranked[0].shot
+    return {top,score,shot:score>=.7?top:'unsure',ranked}
   }
   step(t){
     while(this.waiting.length&&t-this.waiting[0].t>=.5){
@@ -84,8 +105,12 @@ class StrokeNet {
       const seq=this.sequence(at)
       if(seq){
         Object.assign(result,this.predict(seq),{seq})
+        if(result.reviewFirst)result.shot='unsure'
         // A serve cannot be a continuation of a rapid exchange.
-        if(result.shot.endsWith('serve')&&result.gap<2.5)result.shot='unsure'
+        if(result.gap<2.5){
+          if(result.shot.endsWith('serve'))result.shot='unsure'
+          result.ranked=result.ranked?.filter(r=>!r.shot.endsWith('serve'))
+        }
       }
     }
   }

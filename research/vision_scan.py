@@ -79,6 +79,8 @@ def scan(video,dest,start=0.,seconds=None,ffmpeg='ffmpeg',tracker=None,yellow=Fa
     dest=Path(dest)
     dest.parent.mkdir(exist_ok=True,parents=True)
     stamp=f'{key}|{video}|{rate}|{start:.5f}|{seconds}|{yellow}|v1'
+    if getattr(tracker, 'cache_tag', None):
+        stamp += '|' + tracker.cache_tag
     if dest.exists():
         with np.load(dest,allow_pickle=False) as f:
             if f['stamp'].item()==stamp:return

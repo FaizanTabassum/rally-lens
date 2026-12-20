@@ -143,7 +143,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--data',type=Path,default=Path('data'))
     parser.add_argument('--out',type=Path,default=Path('data/strokes'))
-    parser.add_argument('--baseline',type=Path,help='Model used for the held-out comparison')
     parser.add_argument('--prepare',action='store_true')
     parser.add_argument('--fit',action='store_true')
     parser.add_argument('--evaluate',action='store_true')
@@ -161,6 +160,4 @@ if __name__=='__main__':
                 train(inputs,args.out/name,seed=seed,jitter=jitter,width=width,epochs=48)
     if args.evaluate:
         with threadpool_limits(2):
-            prior=args.data/'temporal-mobile/candidate/mobile.json'
-            baseline=args.baseline or (prior if prior.is_file() else Path('artifacts/mobile.json'))
-            evaluate(parts(args.data,archive),args.out,baseline)
+            evaluate(parts(args.data,archive),args.out,args.data/'temporal-mobile/candidate/mobile.json')

@@ -135,4 +135,10 @@ def infer(rows,model,base,fit,shared):
     for r in kept:
         r['shot'],r['basis']=suggest(r,model,shared)
         r['review_only']=True
+        if r['shot']=='Serve' and 'serve' in shared:
+            from research.serve_depth import depth
+            vote=depth(r,shared['serve'])
+            if vote is not None:
+                r['long_vote']=vote
+                r['serve_pose']='long' if vote>=shared['serve']['threshold'] else 'short'
     return [dump(r) for r in kept]

@@ -20,7 +20,7 @@ class Match {
     }
   }
   finish(t){
-    return {date:this.date,duration:t-this.start,tracked:this.tracked,events:this.events,shots:this.results.map(r=>r.shot||"unsure")}
+    return {date:this.date,reviewFirst:!!this.reviewFirst,duration:t-this.start,tracked:this.tracked,events:this.events,shots:this.results.map(r=>r.shot||"unsure")}
   }
 }
 function summarize({duration,events}){
@@ -48,10 +48,17 @@ else {
     get('jump').hidden=!game.picks?.length
     get('jump').textContent='Replays ('+(game.clips||[]).length+')'
     const shots=(game.shots||[]).slice()
+    if(game.reviewFirst)shots.fill('unsure')
     for(const clip of game.clips||[])if(clip.review)shots[clip.index]=clip.review
     const mix=new Map()
     for(const shot of shots)mix.set(shot,(mix.get(shot)||0)+1)
-    get('shotSummary').textContent=shots.length?'Stroke estimates with corrections · '+[...mix].map(([k,n])=>k+' '+n).join('  /  '):''
+    const unreviewed=mix.get('unsure')||0
+    if(game.reviewFirst)mix.delete('unsure')
+    const summary=[...mix].map(([k,n])=>k+' '+n).join('  /  ')
+    get('shotSummary').textContent=!shots.length?'':game.reviewFirst&&!game.picks?.length?
+      'Side view · Movement stats only':game.reviewFirst?
+      'Side view · '+unreviewed+' unresolved'+(summary?'  /  Confirmed · '+summary:''):
+      'Stroke estimates with corrections · '+summary
     window.replays.render(game)
     const {step,bins,counts,totals,peak,best}=summarize(game)
     const total=events.length

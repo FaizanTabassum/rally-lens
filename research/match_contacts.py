@@ -92,11 +92,13 @@ def fit(xy,dt):
     return mean-tmean*v,v,err,count
 
 
-def features(scan,obs,fusion=True):
+def features(scan,obs,fusion=True,*,intro_seconds=76):
     start=round(scan['times'][0]*FPS)
     peaks=scan['peaks']
     # A final unmatched source frame can yield a partial last sampling pair.
-    n=min(2*len(peaks),len(obs['gray'])-start)
+    if obs is None and fusion:
+        raise ValueError('Fusion requires synchronized observations')
+    n=2*len(peaks) if obs is None else min(2*len(peaks),len(obs['gray'])-start)
     if n<2*len(peaks)-1: raise ValueError('Incomplete recording')
     points=subset(obs['yellow'],start,n) if fusion else np.empty((0,9))
     xy,size,change=fuse(peaks,points)
@@ -128,35 +130,43 @@ def features(scan,obs,fusion=True):
         window('motion',change,15)
         window('size',size,11)
         window('yellow',size>0,43)
-    gray=obs['gray'][start:start+n].astype(float)
-    motion=np.abs(np.diff(gray,axis=0,prepend=gray[:1]))[:,10:35,:70].mean((1,2))
-    window('play',motion,43)
-    window('action',motion,11)
-    # Broadband transients in this export lag the image by about 11 frames.
-    # Clip before shifting to avoid borrowing sound from the next split.
-    audio=obs['audio'][start:start+n]
-    if len(audio)<n:
-        raise ValueError('Incomplete source')
-    for name,s in [('low',audio[:,:2].mean(1)),('high',audio[:,2:].mean(1))]:
-        for width in [5,15]:
-            f[name+str(width)]=np.pad(maximum_filter1d(s,width,mode='constant')[11:],(0,11))
-        window(name+'context',s,51)
+    if obs is None:
+        # Retain the stroke vector layout in silent TrackNet-only profiles.
+        f['low5'] = np.zeros(n)
+        f['high5'] = np.zeros(n)
+    else:
+        gray=obs['gray'][start:start+n].astype(float)
+        motion=np.abs(np.diff(gray,axis=0,prepend=gray[:1]))[:,10:35,:70].mean((1,2))
+        window('play',motion,43)
+        window('action',motion,11)
+        # Broadband transients in this export lag the image by about 11 frames.
+        # Clip before shifting to avoid borrowing sound from the next split.
+        audio=obs['audio'][start:start+n]
+        if len(audio)<n:
+            raise ValueError('Incomplete source')
+        for name,s in [('low',audio[:,:2].mean(1)),('high',audio[:,2:].mean(1))]:
+            for width in [5,15]:
+                f[name+str(width)]=np.pad(maximum_filter1d(s,width,mode='constant')[11:],(0,11))
+            window(name+'context',s,51)
     # Motion around the strike helps separate live play from shuttle pickups.
     for tag,sign in [('before',-1),('after',1)]:
         times=np.arange(n)[:,None]+sign*np.arange(4,35)
         times=times.clip(0,n-1)
-        f['players_'+tag]=motion[times].mean(1)
+        if obs is not None:
+            f['players_'+tag]=motion[times].mean(1)
         f['net_'+tag]=np.repeat(peaks[:,2],2)[:n][times].mean(1)
         f['air_'+tag]=(xy[times,1]<157).mean(1)
         f['floor_'+tag]=(xy[times,1]>210).mean(1)
         if fusion:
             f['streak_'+tag]=change[times].mean(1)
-    f['acceleration']=f['players_after']-f['players_before']
+    if obs is not None:
+        f['acceleration']=f['players_after']-f['players_before']
     f['enter_air']=f['air_after']-f['air_before']
     f['rising']=np.maximum(0,-f['dy12'])*f['post12']/(1+f['fit_out12'])
     ok=np.ones(n,bool)
-    if start<76*FPS:
-        ok[:76*FPS-start]=False
+    # The original tournament export opens with a highlight reel.
+    if start<intro_seconds*FPS:
+        ok[:round(intro_seconds*FPS)-start]=False
     for cut in scan['cuts']:
         ok[max(0,2*cut-15):2*cut+16]=False
     return dict(features=f,frame=np.arange(n)+start,ok=ok,xy=xy)
@@ -297,9 +307,9 @@ def stroke_vector(d,k,side,gap):
             'air_before','floor_after')]+[height,float(side=='near'),gap or 0.]
 
 
-def train_strokes(root,clips):
+def train_strokes(root,clips,names=DEV):
     x,y=[],[]
-    for key in DEV:
+    for key in names:
         rows=marks(root,key)
         for i,row in enumerate(rows):
             family=FAMILIES.get(row['shot'])

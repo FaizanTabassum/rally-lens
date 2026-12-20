@@ -75,34 +75,126 @@ def select(candidates,refs):
     return max(options,key=lambda m:(m['with_side']+m['timing'],m['with_side'],-m['spacing']))
 
 
-def run(root,dest):
+def exchanges(base, pair_floor):
+    """Reject weak isolated pairs and resolve physically implausible fast repeats."""
+    groups = []
+    for e in base:
+        if e['opener']:
+            groups.append([])
+        groups[-1].append(e)
+    result = []
+    for group in groups:
+        kept = []
+        for e in group:
+            if (kept and kept[-1]['side'] == e['side']
+                    and e['seconds'] - kept[-1]['seconds'] < .5):
+                if kept[-1]['score'] >= e['score']:
+                    continue
+                kept.pop()
+            kept.append(e)
+        if len(kept) < 2 or (len(kept) == 2 and sum(e['score'] for e in kept) < 2*pair_floor):
+            continue
+        # Classify from the original flight window. Update only the timeline
+        # after pruning so a removed peak cannot extend the classifier input.
+        for i, e in enumerate(kept):
+            gap = round(kept[i+1]['seconds']-e['seconds'], 4) if i+1 < len(kept) else None
+            result.append(dict(e, opener=i == 0, gap_to_next=gap))
+    return result
+
+
+def select_exchanges(candidates, refs):
+    """Choose on whole development rallies, retaining the old decoder as a candidate."""
+    best = select(candidates, refs)
+    truth = sum((refs[n] for n in mc.DEV), [])
+    base = [decode(candidates[n], best['cutoff'], best['spacing']) for n in mc.DEV]
+    def rank(m):
+        return m['with_side'] + m['timing'], m['with_side']
+    for pair_floor in (.55, .65, .75):
+        pred = sum((exchanges(group, pair_floor) for group in base), [])
+        option = dict(best, pair_floor=pair_floor, with_side=mc.score(truth, pred, True)['f1'],
+                      timing=mc.score(truth, pred)['f1'])
+        if rank(option) > rank(best):
+            best = option
+    return best
+
+
+def classify(events, selection, shot, features, returns=None):
+    base = decode(events, selection['cutoff'], selection['spacing'])
+    if returns is None:
+        mc.hints(shot, features, base)
+    else:
+        from research.return_context import hints
+        hints(shot, returns, features, base, selection['return_weight'])
+    if 'pair_floor' in selection:
+        base = exchanges(base, selection['pair_floor'])
+    return base
+
+
+FOLDS = [('early',), ('tune','extra'), ('learn','gap')]
+
+
+def fit_returns(root, clips, refs, candidate, selection):
+    from research import return_context as context
+    examples = []
+    for fold in FOLDS:
+        names = [n for n in mc.DEV if n not in fold]
+        base = mc.train_strokes(root, clips, names)
+        model = context.train(clips, refs, names)
+        for n in fold:
+            raw = decode(candidate[n], selection['cutoff'], selection['spacing'])
+            probs = context.votes(base, model, clips[n], raw)
+            kept = exchanges(raw, selection['pair_floor']) if 'pair_floor' in selection else raw
+            for i, j in mc.score(refs[n], kept, True)['matches']:
+                family = mc.FAMILIES.get(refs[n][i]['shot'])
+                if family and not kept[j]['opener']:
+                    examples.append((family, base.classes_, *probs[kept[j]['frame60']]))
+    report = context.choose(examples)
+    selection['return_weight'] = report['weight']
+    return context.train(clips, refs, mc.DEV), report
+
+
+def crossfit(clips, extra, refs):
+    candidate={}
+    for fold in FOLDS:
+        models=train([n for n in mc.DEV if n not in fold],clips,extra,refs)
+        for n in fold:
+            candidate[n]=predictions(models,clips[n],extra[n])
+    return candidate
+
+
+def run(root,dest,*,refine=False,contextual=False):
     obs,scans=mc.load(root,(*mc.DEV,'test'))
     clips={n:mc.features(scans[n],obs) for n in mc.DEV}
     extra={n:add_context(d,scans[n]['cuts']) for n,d in clips.items()}
     refs={n:mc.marks(root,n) for n in mc.DEV}
-    candidate={}
-    for fold in [('early',),('tune','extra'),('learn','gap')]:
-        models=train([n for n in mc.DEV if n not in fold],clips,extra,refs)
-        for n in fold:
-            candidate[n]=predictions(models,clips[n],extra[n])
-    selection=select(candidate,refs)
+    candidate=crossfit(clips,extra,refs)
+    selection=(select_exchanges if refine else select)(candidate,refs)
     print('Chosen on development',selection,flush=True)
     models=train(mc.DEV,clips,extra,refs)
     shot=mc.train_strokes(root,extra)
     dest.mkdir(exist_ok=True,parents=True)
-    joblib.dump(dict(models=models,shot=shot,selection=selection,source=obs['src'].item(),
-                     clips=mc.DEV),dest/'doubles.joblib',compress=3)
+    profile = dict(models=models, shot=shot, selection=selection, source=obs['src'].item(), clips=mc.DEV)
+    if contextual:
+        returns, report = fit_returns(root,extra,refs,candidate,selection)
+        save(dest/'return-validation.json',report)
+        profile.update(returns=returns, returns_review_only=True)
+    joblib.dump(profile,dest/'doubles.joblib',compress=3)
     scan=scans['test']
     d=mc.features(scan,obs)
     e=add_context(d,scan['cuts'])
-    events=decode(predictions(models,d,e),selection['cutoff'],selection['spacing'])
-    mc.hints(shot,e,events)
+    events=classify(predictions(models,d,e),selection,shot,e,profile.get('returns'))
     truth=mc.marks(root,'test')
     scores=mc.evaluate(truth,events)
     typed=[(mc.FAMILIES[r['shot']],events[j]['hint'],r['side']==events[j]['side'])
            for i,j in scores['matches'] for r in [truth[i]] if r['shot'] in mc.FAMILIES]
     scores['typed']=dict(eligible=sum(r['shot'] in mc.FAMILIES for r in truth),matched=len(typed),
                          correct=sum(a==b for a,b,_ in typed),both=sum(a==b and s for a,b,s in typed))
+    if contextual:
+        compared = [(truth[i], events[j]) for i,j in scores['matches'] if truth[i]['shot'] in mc.FAMILIES]
+        scores['return_trial'] = dict(
+            eligible=scores['typed']['eligible'], changed=sum('return_hint' in e for _, e in compared),
+            both=sum(r['side']==e['side'] and mc.FAMILIES[r['shot']]==e.get('return_hint',e['hint'])
+                     for r,e in compared))
     save(dest/'doubles.json',dict(selection=selection,scores=scores,events=events))
     print('timing',scores['f1'],'with side',scores['with_side']['f1'],
           'far',scores['per_side']['far']['f1'],scores['typed'])

@@ -3,7 +3,7 @@ from math import hypot
 import numpy as np
 
 from research.flight import trajectories, turns
-from research.service import release_events, release_paths, interrupted_launches
+from research.service import release_events, release_paths, interrupted_launches, held_launch, earlier_hold
 
 
 def trajectories_net(predictions,rate,cuts):
@@ -129,8 +129,95 @@ def interrupted_returns(paths, predictions, yellow, rate):
                 break
 
 
-def candidates(predictions,rate,cuts,yellow):
-    paths=list(trajectories_net(predictions,rate,cuts))
+def colour_contact(event,yellow):
+    """Look for a single yellow observation in a one-sample gap at a low turn."""
+    before,after=event['incoming'],event['outgoing']
+    if (event['source']!='tracknet' or len(before)<4 or len(after)<4
+            or event['slope']>-.45 or not len(yellow)):return None
+    t,x,y=before[-1]
+    if t!=event['frame'] or after[1][0]!=t+2 or y-before[-4][2]<6:return None
+    # Require continuity with the inbound motion and the next two exit samples.
+    n,a,b=before[-4]
+    if not 0<t-n<=5:return None
+    expected=np.array([x,y])+np.array([x-a,y-b])/(t-n)
+    exit_step=np.subtract(after[2][1:],after[1][1:])
+    lo,hi=np.searchsorted(yellow[:,0],[t+1,t+2])
+    points=[]
+    for _,u,v,w,h,sat in yellow[lo:hi]:
+        if sat<65 or w*h<6 or v<y or np.linalg.norm(expected-[u,v])>7:continue
+        step=np.subtract(after[1][1:],[u,v])
+        length=np.linalg.norm(step)*np.linalg.norm(exit_step)
+        if length>0 and step@exit_step>.90*length:
+            points.append([float(u),float(v)])
+    return points[0] if len(points)==1 else None
+
+
+def follow_colour(predictions, lines, rate, cuts):
+    """Bridge a brief tracker switch using one continuously observed yellow arc."""
+    fixed=predictions.copy()
+    changed=set()
+    for line in lines:
+        if len(line)<6:continue
+        frames=np.asarray([p[0] for p in line],int)
+        xy=np.asarray([p[1:] for p in line])
+        peaks=predictions[frames]
+        gap=np.linalg.norm(peaks[:,:2]-xy,axis=1)
+        agree=(gap<=7)&(peaks[:,2]>=.38)
+        good=np.flatnonzero(agree)
+        for a,b in zip(good,good[1:]):
+            if b-a<3 or b-a-1>.32*rate or a==0 or b+1>=len(line):continue
+            if not (agree[a-1] and agree[b+1]):continue
+            start,end=frames[a],frames[b]
+            if (end-start!=b-a or any(start<=c<=end for c in cuts)
+                    or any(i in changed for i in range(start+1,end))):continue
+            wrong=gap[a+1:b]
+            conf=peaks[a+1:b,2]
+            if np.any(conf>.75) or np.any((conf>=.38)&(wrong<22)):continue
+            # Require a real jump away from and back to the flight. Ordinary
+            # dropouts and fast turns have separate recovery logic.
+            if not np.any((wrong>30)&(conf>=.38)):continue
+            v=np.diff(xy[a:b+1],axis=0)
+            if np.linalg.norm(np.diff(v,axis=0),axis=1).max()>5:continue
+            if np.linalg.norm(xy[b]-xy[a])<10:continue
+            fixed[start+1:end,:2]=xy[a+1:b]
+            fixed[start+1:end,2]=.38
+            changed.update(range(start+1,end))
+    return fixed,changed
+
+
+def corroborated_gap(event, predictions):
+    """Require agreement at three samples on each side of a short colour gap."""
+    if event['source']!='colour-gap':return False
+    before,after=event['incoming'][-3:],event['outgoing'][:3]
+    if len(before)!=3 or len(after)!=3 or not 2<=after[0][0]-before[-1][0]<=4:return False
+    for t,x,y in before+after:
+        u,v,confidence=predictions[t]
+        if not (confidence>=.45 and hypot(x-u,y-v)<7):return False
+    # An unrelated peak in the gap creates a stronger but false acceleration
+    # a few frames later. Never promote the gap over a plausible track.
+    start,x,y=before[-1]
+    end,a,b=after[0]
+    for t in range(start+1,end):
+        f=(t-start)/(end-start)
+        u,v,confidence=predictions[t]
+        if not (.38<=confidence<.75 and hypot(u-x-f*(a-x),v-y-f*(b-y))>55):return False
+    return True
+
+
+def candidates(predictions,rate,cuts,yellow,*,recovered=None):
+    drops=list(trajectories(yellow,rate,min_distance=15))
+    yellow_lines=[p for p in drops if hypot(p[-1][1]-p[0][1],p[-1][2]-p[0][2])>=25]
+    tracked,bridged=follow_colour(predictions,yellow_lines,rate,cuts)
+    gaps=list(colour_bridges(yellow_lines,rate))
+    for event in gaps:
+        if not corroborated_gap(event,predictions):continue
+        start,end=event['frame'],event['outgoing'][0][0]
+        if any(start<=cut<=end for cut in cuts):continue
+        # Leave unobserved samples missing. The next arc can then reconnect
+        # without the stationary background peak creating a second contact.
+        tracked[start+1:end,2]=0
+    if recovered is not None:recovered.update(bridged)
+    paths=list(trajectories_net(tracked,rate,cuts))
     events=[e for path in paths for e in bends(path,rate)]
     # Gaps around the racket may split an otherwise well-supported return.
     for e in turns(paths,rate):
@@ -143,11 +230,9 @@ def candidates(predictions,rate,cuts,yellow):
             events.append(dict(frame=t,x=x,y=y,dy=b-y,slope=(b-y)/hypot(a-x,b-y),
                                pixels_per_second=round(hypot(a-x,b-y)*rate/(j-t)),
                                incoming=[],outgoing=path[:10],source='launch'))
-    drops=list(trajectories(yellow,rate,min_distance=15))
-    yellow_lines=[p for p in drops if hypot(p[-1][1]-p[0][1],p[-1][2]-p[0][2])>=25]
     linked=turns(yellow_lines,rate)
     events.extend(dict(e,source='colour') for e in linked)
-    events.extend(colour_bridges(yellow_lines,rate))
+    events.extend(gaps)
     events.extend(release_events(yellow,yellow_lines,linked,rate))
     release_paths(events,yellow_lines,rate)
     events.extend(interrupted_launches(drops,yellow_lines,yellow,rate))
@@ -155,6 +240,37 @@ def candidates(predictions,rate,cuts,yellow):
     for e in interrupted_returns(paths,predictions,yellow,rate):
         if all(abs(e['frame']-a['frame'])>=.20*rate for a in events):
             events.append(e)
+    for path in paths:
+        held=held_launch(path,yellow,rate)
+        # One isolated peak can be joined to a server's hands across a gap.
+        # Retry only when the next two samples lead into a continuous rise.
+        if (not held and len(path)>=7 and path[1][0]-path[0][0]>=max(3,.1*rate)
+                and path[3][0]-path[1][0]==2 and path[3][2]<path[2][2]
+                and hypot(path[1][1]-path[0][1],path[1][2]-path[0][2])>40):
+            held=earlier_hold(path[3:13],yellow,rate,after_gap=True)
+            if held and hypot(held['x']-path[2][1],held['y']-path[2][2])>8:
+                held=None
+        if not held:continue
+        nearby=[e for e in events if abs(held['frame']-e['frame'])<.20*rate]
+        if not nearby:
+            events.append(held)
+        for e in nearby:
+            if e['source']=='launch' and e['frame']==held['frame']:
+                e['held_path']=held['held_path']
+            # A sharp acceleration from rest can look like a reversal one
+            # sample later. Never replace a moving approach or a release.
+            if (len(nearby)==1 and e['source']=='tracknet' and not e.get('release_path')
+                    and e['frame']==held['frame']+1 and len(e['incoming'])>=5
+                    and e['incoming'][-2:]==held['outgoing'][:2]
+                    and all(hypot(x-held['x'],y-held['y'])<4 for _,x,y in e['incoming'][:-1])):
+                e.clear()
+                e.update(held)
+    # Correct only a bare launch. Never displace a measured turn or drop.
+    for e in events:
+        if e['source']!='launch' or e.get('held_path') or e.get('release_path'):continue
+        held=earlier_hold(e['outgoing'],yellow,rate)
+        if held and all(a is e or abs(a['frame']-held['frame'])>=.20*rate for a in events):
+            e.update(held)
     # Keep one contact within a short burst. Do not pair trajectories across cuts.
     keep=[]
     unavailable=set()
@@ -172,6 +288,8 @@ def candidates(predictions,rate,cuts,yellow):
         # Long games may contain many contacts in the same flight.
         e['incoming']=e['incoming'][-12:]
         e['outgoing']=e['outgoing'][:12]
+        point=colour_contact(e,yellow)
+        if point is not None:e['colour_contact']=point
         keep.append(e)
     return paths,yellow_lines,sorted(keep,key=lambda e:e['frame'])
 

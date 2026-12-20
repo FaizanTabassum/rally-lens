@@ -1,4 +1,82 @@
-# Android 0.9 stroke learning
+# Android stroke learning
+
+## Phase 20 doubles recovery and serve timing
+
+In focused mode a player who moves outside the usual tracking radius can be picked up again before the 650 ms timeout. Recovery requires a unique red-shoe candidate in two consecutive samples. The tracker checks position, size and separation from other players, then starts a fresh motion history. The detector also compares yellow motion over at least 50 ms for turns and watches the free hand during compact serves. The Phase 17 shot classifier stays unchanged.
+
+Both versions ran on identical desktop pose estimates and 1280 × 720 video crops at each rate. A match pairs one trigger and one reference contact within 200 ms. Each trigger can count once. Extras include both false alarms and mistimed swings. The same clips appear at each rate.
+
+| Clips | Samples/s | Phase 19 matches | Phase 20 matches | Phase 19 extras | Phase 20 extras |
+|---|---:|---:|---:|---:|---:|
+| 8 development | 15 | 13/17 | 13/17 | 1 | 1 |
+| 36 additional | 15 | 30/46 | 31/46 | 10 | 10 |
+| 6 tournament | 15 | 3/8 | 3/8 | 5 | 5 |
+| 8 development | 30 | 7/17 | 12/17 | 8 | 6 |
+| 36 additional | 30 | 27/46 | 33/46 | 15 | 14 |
+| 6 tournament | 30 | 0/8 | 0/8 | 6 | 8 |
+
+At 30 samples/s, matched serves rose from four to seven of 11 on the additional clips. Both marked smashes in those clips were still missed. The tracker returned 35 more poses on the tournament clips at that rate, with two more unmatched triggers. The number of lost locks stayed the same. More poses do not guarantee the correct player.
+
+These are regression checks on familiar footage. The first two sets share a recording. The [demonstrations](README.md#watch-the-tracker) show selected examples. Trigger timing, identity tracking over a full game and shot classification require separate testing. Live Android performance remains unverified. Run `node android/test-live.js` for fast movement, overlap, missing evidence and left- and right-handed serve checks.
+
+## Phase 19 focused swing timing
+
+The phone reuses the focus crop to look for a small yellow patch near the racket wrist. Movement followed by a turn or disappearance can support a short swing. A change in shoulder orientation clears the motion history. After a swing, a second wrist movement needs fresh flight evidence or a later starting point to avoid counting the follow-through. The app keeps the Phase 17 classifier. These measurements cover trigger timing only.
+
+The desktop simulation used 1280 × 720 video and the Phase 18 selection procedure below. The new rules were fixed after eight personal excerpts. The 36 additional excerpts come from the same recording. For those clips, estimate a starting tap from the first tracked foot position and move it up 47 pixels at 640 × 360. Keep missed selections and lost tracks in the score. Compare both versions with identical inputs at each rate. Pair each reference with at most one unused trigger within 200 ms. Extra triggers can include shots outside that window.
+
+| Clips | Pose samples/s | Phase 18 matches | Phase 19 matches | Phase 18 extras | Phase 19 extras |
+|---|---:|---:|---:|---:|---:|
+| 8 development | 15 | 9/17 | 13/17 | 11 | 1 |
+| 36 additional | 15 | 18/46 | 30/46 | 26 | 10 |
+| 6 tournament | 15 | 1/8 | 3/8 | 6 | 5 |
+| 8 development | 30 | 7/17 | 7/17 | 13 | 8 |
+| 36 additional | 30 | 20/46 | 27/46 | 30 | 15 |
+| 6 tournament | 30 | 1/8 | 0/8 | 4 | 6 |
+
+At 15 samples/s the packaged detector reproduced the development implementation's trigger times and candidate lists on all 50 saved pose tracks with the original crop pixels. At 30 samples/s the tournament player was lost in four clips and never selected in one other clip. The preview still needs live phone testing, including different shuttles, camera angles and frame rates. Run `node android/test-live.js` for focused motion, cooldown, mirrored hands, player selection and crop integration.
+
+## Phase 18 player selection
+
+The phone applies the desktop far-court crop idea with one fixed square per tap. The square is 45% of the image height. After pose estimation the app maps joints back to the full frame before measuring swings and collecting review examples. A strong red shoe signal at selection enables a footwear check while that player is locked. The preview uses the unchanged Phase 17 model.
+
+For a local regression check, sample the existing eight personal and six tournament excerpts at 15 Hz and 1280 × 720. Use the same starting torso tap for both paths. Run the full-frame task on the first frame, then apply the focus window. Allow selection through the first 0.4 seconds. Do not reselect after a lost lock. Compare the packaged scripts with the source using the same pose arrays and crop pixels.
+
+| Far player | Initial selections with full frame | With focus | Frames returning a pose with focus | Lost locks |
+|---|---:|---:|---:|---:|
+| Personal | 0/8 | 8/8 | 579/742 | 2 |
+| Tournament | 0/6 | 5/6 | 159/363 | 3 |
+
+These were scripted taps on familiar clips using desktop MediaPipe. Frames include startup and the time after a lost lock. Coverage alone cannot confirm identity. In the personal clips, the app produced 20 wrist triggers. Nine matched a marked contact within 200 ms, with one match allowed per contact. It missed eight of the 17 contacts and produced 11 unmatched triggers. This test measures timing only. Live camera throughput and tracking over an entire game remain unverified.
+
+Run `node android/test-live.js` for the synthetic focus, occlusion and coordinate tests. The desktop doubles replay uses `research.match_review.review_path` to mark possible shuttle positions in amber. Each added point needs one moving yellow candidate within five pixels of a smooth short gap on the 640 × 360 map. Recovered points stay out of training, scoring and racket evidence. Run `python -m unittest research.test_match_contacts` for those checks.
+
+## Phase 17 phone preview
+
+The training command uses the verified training poses in `data/strokes/checked.npz`, the desktop teacher in `data/strokes/current.json`, the earlier preview under `data/temporal-mobile/candidate`, and the existing ShuttleSet split archives and labels. It keeps the six test players out of training and model selection. The three candidate fits vary the contact timing and apply different combinations of whole-window camera tilt, aspect change and soft labels from the teacher. Selection on the five validation matches limits the phone to four temporal networks, balances accuracy with macro F1 and the five target families, and calibrates scores using validation log loss.
+
+```sh
+python -m research.phone_returns --fit
+python -m research.verify_mobile data/phase17/mobile.json
+python -m unittest research.test_phase17 research.test_temporal_mobile
+node android/test-live.js
+node android/test-replay.js
+```
+
+| Metric on 1,775 preselected shots | Earlier preview | Phase 17 |
+|---|---:|---:|
+| Correct first choice | 1,182 | 1,198 |
+| Correct among scores at least 0.70 | 723 / 883 | 768 / 927 |
+| Correct among two suggestions below 0.70 | 696 / 892 | 663 / 848 |
+| Mean F1 for drive, push, block, drop and net shot | 60.3% | 61.7% |
+
+These are pose-window tests. The live app also needs a detected swing, a continuous player lock and adequate pose coverage. Rapid exchanges suppress serves. For footage from the side, use manual confirmation. Preview reviews are stored under `Android/data/dev.rallylens.preview/files/reviews`. A manual mishit is a review label outside the 12 trained classes.
+
+## Desktop doubles comparison
+
+Run `python -m research.court_returns` after the Phase 16 benchmarks and the two local match 10 visual checks. The comparison leaves contact times and court sides fixed. The trial uses tape-relative height, approach, return and gaps. Only the development folds set the override threshold. The original labels remain in `hint`, and alternatives appear in `trial` in the generated `court-results.json`. The main Smash Hut check regressed from 22 to 18 correct across 32 supported marks, so the trial is for review only.
+
+## Reviewing swings
 
 Select All swings and review each replay before keeping or deleting it.
 Choose the actual stroke and optionally its side, then press Correct or Submit.

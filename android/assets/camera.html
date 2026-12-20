@@ -76,6 +76,29 @@ aside{padding:clamp(10px,4vh,24px) 14px;display:flex;flex-direction:column;justi
 .review{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 .review button,.review select{font-size:13px;padding:7px 10px}
 .review span{font-size:13px;color:#d5fb72}
+#clipFilters,.alternatives{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
+#clipFilters button[aria-pressed=true]{background:#d5fb72;border-color:#d5fb72;color:#102011}
+.alternatives{color:#bed1ca;font-size:14px;margin-top:0}
+.alternatives button{color:#bfeafd;border-color:#395664}
+#report .review select{margin-left:0}
+#frameStamp{font-variant-numeric:tabular-nums;font-size:13px}
+#screen .actions{flex-wrap:wrap;justify-content:center;margin-top:6px}
+#options h1{margin:0}
+.setupRow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.setupRow label{margin:0;display:flex;align-items:center;gap:10px}
+#cameraView{width:auto;padding:7px 12px}
+#options #viewHint{color:#d5fb72}
+#sidePicks{display:flex;gap:14px;align-items:center;padding:8px 0}
+#sidePicks label{flex:none}
+#sidePicks span{max-width:390px;font-size:14px;color:#bed1ca}
+#options .actions{padding:6px 0}
+@media(max-height:390px) and (min-width:600px){
+  #options .setupFooter{display:flex;align-items:center;gap:12px}
+  #options .setupFooter p{margin-right:auto;font-size:12px}
+  .setupFooter button{white-space:nowrap}
+}
+@media(min-width:600px){.picks{grid-template-columns:repeat(4,1fr)}}
+@media(max-height:440px){.picks{gap:6px;margin:8px 0}.picks label{padding:6px 9px;min-height:44px}#options{padding:7px 4vw}#options h1{font-size:22px}}
 </style><section id="home">
 <svg class="art" preserveAspectRatio="xMidYMid slice" viewBox="0 0 480 390" aria-hidden="true">
 <defs>
@@ -108,18 +131,27 @@ aside{padding:clamp(10px,4vh,24px) 14px;display:flex;flex-direction:column;justi
 <label>Racket hand<select id="hand"><option value="right">Right</option><option value="left">Left</option></select></label>
 <button id="camera" class="primary"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 6H8L10 3H14L16 6H22V20H2Z"/><circle cx="12" cy="13" r="4"/></svg>Set up match</button></div></section>
 <section id="options" hidden>
-<h1>Which replays do you want?</h1>
-<p>Choose movements to review after the match. Leave all unchecked for stats only.</p>
-<div class="picks">
+<div class="setupRow"><h1>Match setup</h1>
+<label>Camera view<select id="cameraView"><option value="rear">Behind court</option><option value="side">Side or diagonal</option></select></label></div>
+<p id="viewHint">Choose replays to save. Leave all unchecked for stats only.</p>
+<div id="sidePicks" class="picks" hidden>
+<label><input type="checkbox" id="sideRecord">Save all swings for review</label>
+<span>Play each clip and choose its shot type. Uncheck for movement stats only.</span></div>
+<div id="rearPicks" class="picks">
 <label><input type="checkbox" id="pick0">Smashes</label>
 <label><input type="checkbox" id="pick1">Backhands</label>
 <label><input type="checkbox" id="pick2">Serves</label>
 <label><input type="checkbox" id="pick3">Drops</label>
 <label><input type="checkbox" id="pick4">Other swings</label>
 <label><input type="checkbox" id="pick5">All swings</label>
+<label><input type="checkbox" id="pick6">Drives</label>
+<label><input type="checkbox" id="pick7">Pushes</label>
+<label><input type="checkbox" id="pick8">Blocks</label>
+<label><input type="checkbox" id="pick9">Net shots</label>
+<label><input type="checkbox" id="pick10">Uncertain</label>
 </div>
-<p>Choose All swings to label every detected swing. Review before keeping or deleting. Confirmed poses stay on this phone for training. Silent clips include everyone in view. Get permission before recording.</p>
-<div class="actions"><button id="cancelOptions">Back</button><button class="primary" id="startReplay">Start camera</button></div></section>
+<div class="setupFooter"><p>Silent clips include everyone in view. Get permission before recording. Reviewed poses stay on this phone.</p>
+<div class="actions"><button id="cancelOptions">Back</button><button class="primary" id="startReplay">Start camera</button></div></div></section>
 <section id="live" hidden><main><video muted playsinline hidden></video><canvas></canvas><div id="status" role="status"></div></main>
 <aside><div class="liveHeader"><i></i>LIVE <span id="elapsed">0:00</span></div><output id="stats" class="stats"></output><p id="personal" hidden></p><button id="stop">Cancel</button></aside></section>
 <section id="report" hidden aria-label="Match analysis">
@@ -127,12 +159,12 @@ aside{padding:clamp(10px,4vh,24px) 14px;display:flex;flex-direction:column;justi
 <div id="metrics"></div>
 <div class="analysis">
 <section class="card"><h2 id="interval"></h2><div id="bars"></div><div class="axis"><span>0:00</span><span id="endTime"></span></div></section>
-<section class="card"><h2>Stroke breakdown</h2><div id="mix"></div></section>
+<section class="card"><h2>Movement estimates</h2><div id="mix"></div></section>
 </div><p id="peak"></p>
 <small>Estimated movements from first lock to finish. Gaps in tracking can lower counts. <span id="saveNote"></span></small>
-<div id="shotSummary"></div><section id="highlights" hidden><h2>Review replays</h2><p id="clipNote" role="status"></p>
+<div id="shotSummary"></div><section id="highlights" hidden><h2>Shot review</h2><div id="clipFilters" role="group" aria-label="Filter replays"></div><p id="clipNote" role="status"></p>
 <div id="screen" hidden><img id="still" alt="Replay">
 <div class="actions"><button id="prevFrame" aria-label="Previous frame">−1</button>
-<button id="pauseReplay">Pause</button><button id="nextFrame" aria-label="Next frame">+1</button>
+<button id="jumpSwing" hidden>Go to swing</button><button id="pauseReplay">Pause</button><button id="nextFrame" aria-label="Next frame">+1</button>
 <button id="speedReplay">1×</button><span id="frameStamp"></span></div></div><div id="clipList"></div></section>
 </section><script src="learned.js"></script><script src="personal.js"></script><script src="target.js"></script><script src="motion.js"></script><script src="replay.js"></script><script src="report.js"></script><script src="weights.js"></script><script src="classify.js"></script><script src="practice.js"></script></html>

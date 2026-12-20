@@ -1,16 +1,43 @@
-# Rally Lens for Android 0.9
+# Rally Lens for Android 0.14
 
-This source build uses dev.rallylens. The app opens directly into a
+## Phase 20 preview
+
+For a player with a number, tap the number as usual. If a distant player has no number, tap their chest. The blue box shows where the pose model will look. Tap the number that appears on your player to start counting. The first tap alone never starts a match in this mode. Tap outside the box to return to the full camera view, then select again. The box stays fixed while the player moves. Replays still include the entire scene.
+
+If **Red shoes** appears at selection, the tracker checks for red near a visible foot before accepting later poses. Hidden feet can pause tracking. A teammate wearing similar shoes can still confuse it. After a lost lock, wait until the players separate and select your player again. This is a phone-only debug preview with the Phase 17 shot classifier.
+
+In the blue box, a fast lunge can take the player outside the expected position. The tracker can recover before its timeout if it sees a unique red-shoe match in two consecutive samples with similar size and position. It clears the motion history after recovery. Counting pauses during ambiguous crossings. The [example clips](../README.md#watch-the-tracker) show the pose and wrist trail.
+
+The swing detector checks for follow-through and left/right arm swaps. It compares yellow motion over time and can flag a short serve when the racket wrist is hidden, the free hand moves and a yellow spot rises from below the shoulders. White shuttles receive no colour assistance, and yellow court details can sometimes mislead the detector. Check replays before counting contacts. Full-frame selection and swing detection are unchanged.
+
+### Camera views and review
+
+The side or diagonal view keeps automatic shot names out of the report until the player confirms them. Select **Save all swings for review** to capture silent replays or turn it off for movement stats. Behind-court mode remembers its own filters. Its **Uncertain** filter includes swings with missing pose coverage. Both modes require network access for the camera pose library and model.
+
+During shot review, choose **Uncertain** to see unresolved replays. **Go to swing** pauses at the saved frame nearest the motion trigger. The trigger can precede or follow racket contact. Tap a suggested label or choose any shot, then tap **Submit**. Suggestions alone do not change the summary. Replays from older versions without a trigger timestamp still play normally.
+
+The phone-only preview uses the existing preview signing key and app ID. From the project root, using the SDK settings below, build it with the locally fitted model. The ordinary build continues to use the small baseline in the repository.
+
+```sh
+RALLY_PREVIEW=1 RALLY_STROKES="$PWD/data/phase17/mobile.json" \
+  ./android/build-apk.sh "$PWD/data/phase20/RallyLens-Phase20-Preview.apk"
+```
+
+See [training and evaluation](../MOBILE_TRAINING.md) for required local inputs and tests.
+
+## Standard phone build
+
+The standard phone build uses dev.rallylens. The app opens directly into a
 landscape-only live camera practice screen. It does not import or upload
 video files. This build does not ship match footage or keys.
 
 ## Build from the repository root
 
-This Mac already has Unity's Android SDK and JDK installed. See [Local machine handoff](../LOCAL_SETUP.md)
-for their paths. Set `ANDROID_HOME` and `JAVA_HOME` to those existing locations;
-do not install a second SDK/JDK. Install zip if missing and use Bash on macOS or Linux.
+Set `ANDROID_HOME` to an Android SDK with platform 36 and build tools 36.0.0.
+Set `JAVA_HOME` to JDK 17 or later. Use Bash on macOS or Linux with zip available.
 
     node android/test-live.js
+    node android/test-replay.js
     node mobile/test.js
     ./android/build-apk.sh
 
@@ -39,6 +66,8 @@ as production releases.
 1. Launch in landscape, grant camera access and verify the pose overlay.
 2. Stop and restart a session; check that camera access ends and counters reset.
 3. Deny camera permission and verify the app explains how to retry.
+4. Tap a distant unnumbered player, then their number. Check that the overlay aligns with the full image and the saved replay still includes the full court. Try a crossing, tap outside to reset, then confirm the next session starts without a focus box.
+5. Compare a short serve, a long follow-through and two quick returns against saved replays. Repeat with both racket hands and with white and yellow shuttles.
 
 ## Match reports
 

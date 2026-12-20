@@ -40,6 +40,10 @@ async function test(){
  const row=i=>get('clipList').children[i].children
  await row(0)[1].onclick()
  assert.equal(get('still').src,'playback')
+ get('jumpSwing').onclick()
+ assert.match(get('frameStamp').textContent,/^21 .*2.00s/)
+ assert.equal(get('pauseReplay').textContent,'Play')
+ await row(0)[1].onclick()
  get('nextFrame').onclick()
  assert.match(get('frameStamp').textContent,/^2 /)
  get('prevFrame').onclick()
@@ -87,6 +91,59 @@ async function test(){
  assert.equal(saved.shot,'clear');assert.equal(saved.side,'Forehand')
  assert.deepEqual(saved.seq,seq);assert(!('frames' in saved))
  assert.equal(game.clips[0].review,'clear')
+ // Selecting a suggestion never commits a label or writes training data.
+ api.choose()
+ get('cameraView').value='side';get('cameraView').onchange()
+ assert(get('rearPicks').hidden)
+ get('startReplay').onclick()
+ const sideGame={date:1700000000001}
+ api.begin(sideGame)
+ assert(sideGame.reviewFirst)
+ assert.equal(sideGame.picks.join(','),'All swings')
+ for(let i=0;i<40;i++){
+   api.capture({videoWidth:640,videoHeight:360},i/10)
+   if(i===14)api.mark(1.4,.4,{candidates:['Other swings']},null,
+     {index:0,shot:'unsure',seq,hand:'right',version:'test',ranked:[{shot:'drive',score:.4},{shot:'push',score:.3}]})
+ }
+ const written=new Promise(resolve=>win.clipsChanged=resolve)
+ api.finish(sideGame);await written;api.render(sideGame)
+ win.clipsChanged=api.render
+ get('clipFilters').children[1].onclick()
+ assert.equal(row(1)[2].textContent,'push')
+ row(1)[2].onclick()
+ assert.equal(row(2)[0].value,'push')
+ assert.equal(saved.shot,'clear')
+ assert(!sideGame.clips[0].review)
+ await row(2)[3].onclick()
+ assert.equal(saved.shot,'push')
+ assert.equal(saved.camera,'side')
+ assert.equal(saved.predicted,'unsure')
+ assert.equal(get('clipList').children.length,0)
+ get('clipFilters').children[3].onclick()
+ assert.equal(row(1)[0].value,'push')
+ api.choose();get('sideRecord').checked=false;get('startReplay').onclick()
+ const stats={}
+ api.begin(stats)
+ assert.equal(stats.picks.length,0)
+ api.finish(stats)
+ api.choose()
+ get('cameraView').value='rear';get('cameraView').onchange()
+ assert(get('pick0').checked)
+ assert(!get('pick5').checked)
+ get('pick0').checked=false;get('pick8').checked=true
+ get('startReplay').onclick()
+ const onlyBlock={date:1700000000002}
+ api.begin(onlyBlock)
+ for(let i=0;i<40;i++){
+   api.capture({videoWidth:640,videoHeight:360},i/10)
+   if(i===14||i===20)api.mark(i/10,i/10,{candidates:['Other swings']},null,
+      {index:i,shot:i===14?'block':'drive',seq})
+ }
+ const doneBlock=new Promise(resolve=>win.clipsChanged=resolve)
+ api.finish(onlyBlock);await doneBlock
+ assert.equal(onlyBlock.clips.length,1)
+ assert.equal(onlyBlock.clips[0].shot,'block')
+ console.log('Camera view, replay filters, alternatives and manual submission passed')
  console.log('Mobile label and pose-only review passed')
  console.log('Replay storage, playback, export failure/retry and confirmed deletion passed')
 }

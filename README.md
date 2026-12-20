@@ -2,10 +2,22 @@
 
 Rally Lens helps badminton players review a match. Set a phone behind the court, tap the player to follow, then check the swing timeline and correct the replays. A Wear OS watch can record wrist motion during the same game.
 
-**Current build · Android and Wear OS 0.10**
-Start the phone and watch separately. Watch recordings transfer to the phone after play. The app still needs live testing for doubles, wrist timing and shot accuracy.
+**Android preview 0.14** looks for the same player after a fast lunge and picks up more short serves in our 30 fps replay test. Tap an unnumbered player’s chest, then their number to start tracking in the blue box. See [Android setup](android/README.md) and [swing timing results](MOBILE_TRAINING.md#phase-20-doubles-recovery-and-serve-timing).
 
-## Try it
+## Watch the tracker
+
+[![A serve followed by a net kill](docs/tracking/serve.webp)](docs/tracking/serve.webp) | [![A lift followed by a push](docs/tracking/rally.webp)](docs/tracking/rally.webp) | [![The tracker picks up the player again as he moves into an overhead](docs/tracking/overhead.webp)](docs/tracking/overhead.webp)
+:---: | :---: | :---:
+**Serve and net kill** | **Lift and push** | **Doubles recovery**
+
+Follow the mint skeleton and the gold trail on the racket wrist. Gold dots on the timeline mark possible swings. In the third clip, watch the player in red shoes move past his partner and jump for the overhead.
+
+These half-speed replays use the Android detector on recorded practice footage in a desktop simulation. The shot names are human annotations. Faces are blurred and audio is removed.
+
+## Try the apps
+
+**Paired build · Android and Wear OS 0.10**
+Start the phone and watch separately. Watch recordings transfer to the phone after play. The app still needs live testing for doubles, wrist timing and shot accuracy.
 
 | Goal | Where to start |
 | --- | --- |

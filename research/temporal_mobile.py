@@ -70,13 +70,32 @@ def augment(x, jitter):
     return x * (1 + .045 * torch.randn(len(x), 1, 1)) + .004 * torch.randn_like(x)
 
 
-def train(parts, out, seed=41, jitter=.45, epochs=40, width=96, motion=None):
+def vary_view(x):
+    """Apply one mild camera tilt and aspect change to an entire hip-centred clip."""
+    points = x.reshape(len(x), -1, 2)
+    tilt = torch.randn(len(x)) * .045
+    aspect = 1 + torch.randn(len(x)) * .07
+    c, s = tilt.cos(), tilt.sin()
+    matrix = torch.stack((aspect*c, aspect*s, -s, c), dim=1).reshape(-1, 2, 2)
+    return torch.bmm(points, matrix).reshape_as(x)
+
+
+def train(parts, out, seed=41, jitter=.45, epochs=40, width=96, motion=None, *,
+          soft_targets=None, camera=False):
     torch.manual_seed(seed)
     (x, y, _), (v, vy, _), _ = parts
     labels = np.unique(y)
     x, v = [torch.as_tensor(a, dtype=torch.float32) for a in (x, v)]
     mean, scale = x.mean((0, 1)), x.std((0, 1)).clamp_min(.01)
     y, vy = [torch.from_numpy(np.searchsorted(labels, a)) for a in (y, vy)]
+    if camera and x.shape[2] != 24:
+        raise ValueError('View augmentation requires raw joint pairs')
+    if soft_targets is not None:
+        target = torch.as_tensor(soft_targets, dtype=torch.float32)
+        if (target.shape != (len(x), len(labels)) or (target < 0).any()
+                or not torch.allclose(target.sum(1), torch.ones(len(x)), atol=1e-5)):
+            raise ValueError('Invalid training probabilities')
+        y = .6 * nn.functional.one_hot(y, len(labels)) + .4 * target
     v = ((v - mean) / scale).clamp(-6, 6)
     net = nn.Sequential(Block(x.shape[2], width, .15), Block(width, width, .2),
                         Block(width, width, .3), nn.Flatten(), nn.Linear(6 * width, len(labels)))
@@ -99,7 +118,8 @@ def train(parts, out, seed=41, jitter=.45, epochs=40, width=96, motion=None):
         if motion is not None:
             unlabelled = torch.randperm(len(motion)).tensor_split(len(batches))
         for step, idx in enumerate(batches):
-            batch = ((augment(x[idx], jitter) - mean) / scale).clamp(-6, 6)
+            inputs = vary_view(x[idx]) if camera else x[idx]
+            batch = ((augment(inputs, jitter) - mean) / scale).clamp(-6, 6)
             optimizer.zero_grad()
             objective = loss(net(batch), y[idx])
             if motion is not None and len(unlabelled[step]):
@@ -138,6 +158,8 @@ def train(parts, out, seed=41, jitter=.45, epochs=40, width=96, motion=None):
     model['version'] = hashlib.sha256(json.dumps(model).encode()).hexdigest()[:12]
     out.mkdir(parents=True, exist_ok=True)
     (out / 'mobile.json').write_text(json.dumps(model, separators=(',', ':'), allow_nan=False))
+    if camera or soft_targets is not None:
+        chosen.update(camera=camera, distilled=soft_targets is not None)
     (out / 'validation.json').write_text(json.dumps(chosen, indent=2))
     np.save(out / 'validation_logits.npy', expected)
 
