@@ -26,15 +26,26 @@ def candidates(before, frame, after):
 
 def track(cap, fps):
     """Link compact moving spots only when several frames agree on motion."""
+    def read_frames():
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                return
+            yield frame
+    try:
+        return track_frames(read_frames(), fps)
+    finally:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+
+
+def track_frames(images, fps):
+    """Link white shuttle candidates in a stream or an in-memory window."""
     lag = max(1, round(.1 * fps))
     frames = deque(maxlen=2 * lag + 1)
     tracks = []
     result = {}
     index = 0
-    while True:
-        ok, frame = cap.read()
-        if not ok:
-            break
+    for frame in images:
         scale = 360 / frame.shape[0]
         small = cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
         frames.append(small.min(axis=2))
@@ -64,7 +75,6 @@ def track(cap, fps):
                 for stamp, point in line[-6:]:
                     result.setdefault(stamp, tuple(np.rint(point / scale).astype(int)))
         tracks.extend([[(t, point)] for point in points])
-    cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
     return result
 
 

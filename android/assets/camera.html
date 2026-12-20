@@ -1,7 +1,211 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rally Lens</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#101814;color:#eef4e9;font:15px system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) minmax(195px,31%);height:100dvh}main{position:relative;display:grid;place-items:center;background:#070d0a;overflow:hidden}video,canvas{position:absolute;width:100%;height:100%;object-fit:contain}canvas{pointer-events:none}aside{padding:14px;overflow:auto}h1{margin:0 0 9px;font-size:25px}button,select,label.pick{display:block;width:100%;padding:10px;border-radius:9px;border:0;background:#304437;color:#eff5eb;font:inherit;margin:6px 0;text-align:center}button.primary{background:#d7fa71;color:#102118;font-weight:700}button:disabled{opacity:.5}small{color:#afc1b4}p{margin:9px 0}#status{position:absolute;bottom:8px;left:8px;right:8px;background:#111d16dd;padding:8px;border-radius:6px;font-size:13px}output{display:block;white-space:pre-line;line-height:1.5}input[hidden]{display:none}
-</style><main><video muted playsinline></video><canvas></canvas><div id="status" role="status">Frame one player from head to toe.</div></main>
-<aside><h1>Rally Lens</h1><label>Racket hand<select id="hand"><option value="right">Right</option><option value="left">Left</option></select></label>
-<button id="camera" class="primary">Start camera</button><label class="pick" for="file" tabindex="0">Open practice video</label><input id="file" type="file" accept="video/*" hidden>
-<button id="stop" hidden>Stop practice</button><p><strong>Stroke estimates</strong></p><output id="stats">Smash attempts · 0<br>Backhands · 0<br>Other swings · 0</output><small>One player per view. Counts restart with each session.</small></aside><script src="motion.js"></script><script src="practice.js"></script></html>
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rally Lens</title>
+<link rel="stylesheet" href="court.css">
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+  <symbol id="cameraIcon" viewBox="0 0 24 24"><path d="M5 6h3l2-3h4l2 3h3q3 0 3 3v8q0 3-3 3H5q-3 0-3-3V9q0-3 3-3Z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="8.5"/><path d="M9 2h6m-3 0v3m0 4v5l3 2m3-9 2-2"/></symbol>
+  <symbol id="visible" viewBox="0 0 24 24"><path d="M2 12q10-16 20 0-10 16-20 0Z"/><circle cx="12" cy="12" r="3.5"/></symbol>
+  <symbol id="history" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l4 2"/></symbol>
+  <symbol id="footwork" viewBox="0 0 24 24"><path d="M4 17h16M7 14l-3 3 3 3m10-6 3 3-3 3M7 11l3-6h4l3 6M4 5l6 1m4 0 6-3"/><circle cx="12" cy="2" r="1"/></symbol>
+</defs></svg>
+
+<section id="home">
+<div class="scroll" id="pages"><div class="wrap">
+<header>
+  <h1 id="pageTitle">Rally Lens</h1>
+  <button id="wristBtn" aria-label="Watch sessions" hidden><svg class="icon" aria-hidden="true"><path d="M8 5l1-3h6l1 3M8 19l1 3h6l1-3"/><rect x="5" y="5" width="14" height="14" rx="6"/><path d="M12 8v4l2 1"/></svg>Watch</button>
+</header>
+<section id="dashboard" class="columns">
+  <div>
+  <div class="card hero">
+    <svg viewBox="0 0 170 162" class="court" aria-hidden="true">
+      <defs>
+        <linearGradient id="rim" x2=".3" y2="1"><stop stop-color="#dcfffb"/><stop offset=".45" stop-color="#5fffe2"/><stop offset="1" stop-color="#0dcadb"/></linearGradient>
+        <pattern id="strings" patternUnits="userSpaceOnUse" width="6" height="6"><path d="M0 6V0H6" stroke="#c4efff" stroke-width="1.3" fill="none"/></pattern>
+      </defs>
+      <circle fill="#78d9ff" opacity=".15" cx="110" cy="83" r="78"/>
+      <path d="M0 158Q26 38 118 4M35 124Q54 37 166 11" fill="none" stroke="#98edff" stroke-width="2" opacity=".44"/>
+      <path d="M6 141Q22 66 77 29Q27 71 6 141" fill="#9fffea"/>
+      <path d="M16 162 113 101H170M33 140H170M104 162l38-60" stroke="#7eb6ff" stroke-width="2" opacity=".52" fill="none"/>
+      <g transform="translate(94 60) rotate(36)">
+        <path stroke="#142957" stroke-width="8" d="M0 42V129"/>
+        <path stroke="white" stroke-width="3" d="M0 42V100"/>
+        <path stroke="#11295a" stroke-width="14" stroke-linecap="round" d="M0 95v34"/>
+        <path stroke="#739dff" stroke-width="2" d="M-6 96l12 4m-12 3 12 4m-12 3 12 4m-12 3 12 4m-12 3 12 4"/>
+        <ellipse rx="34" ry="45" cy="3" fill="#143b97" stroke="#112860" stroke-width="7"/>
+        <ellipse rx="34" ry="45" fill="url(#strings)" stroke="url(#rim)" stroke-width="6"/>
+        <path d="M-34-6v12m68-12v12M-6 45H6" stroke="white" stroke-width="6" fill="none"/>
+      </g>
+      <g transform="translate(134 119) rotate(-37)">
+        <path d="M-11 0l-14-35q4-8 10-3 5-7 10-1 5-8 10 0 6-6 10 1 7-5 10 3L11 0Z" fill="#fff"/>
+        <path d="M-15-38-6-2m1-37L-2-2m7-37L2-2m13-36L6-2m-24-14h36" stroke="#bddbff" stroke-width="1.9"/>
+        <path d="M-11 0a11 11 0 0 0 22 0Z" fill="#ffb260"/>
+        <path d="M-12 0h24" stroke="#142652" stroke-width="5"/>
+      </g>
+    </svg>
+    <h2>Badminton</h2>
+    <button id="camera"><svg class="icon" aria-hidden="true"><use href="#cameraIcon"/></svg>Set up match</button>
+    <p id="intro" role="alert"></p>
+  </div>
+  <input id="videoFile" type="file" accept="video/*" hidden>
+  <button id="importVideo" class="card link">
+    <span class="badge"><svg class="icon" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="m10 9 5 3-5 3Z"/></svg></span>
+    <span>Import video<small>Analyse a recording on this phone</small></span>
+    <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+  </button>
+  </div>
+  <div>
+    <section class="card" id="welcome">
+      <h2>Your first match</h2>
+      <ol><li>Place your phone where it can see the whole court.</li><li>Choose your replays or track stats only.</li><li>Tap your player’s number to start counting swings.</li></ol>
+    </section>
+    <section class="card" id="latest" hidden>
+      <button class="row" id="historyBtn" hidden>Latest match<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></button>
+      <small id="lastDate"></small>
+      <div class="breakdown">
+        <div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true">
+          <circle cx="60" cy="60" r="52" stroke="var(--track)"/>
+          <circle id="arc0" cx="60" cy="60" r="52" pathLength="100" stroke="var(--green)"/>
+          <circle id="arc1" cx="60" cy="60" r="52" pathLength="100" stroke="var(--blue)"/>
+          <circle id="arc2" cx="60" cy="60" r="52" pathLength="100" stroke="var(--orange)"/>
+        </svg><strong id="lastCount"></strong><small>Swings</small></div>
+        <div id="lastMix"></div>
+      </div>
+      <div class="foot">
+        <span><svg class="icon" aria-hidden="true"><use href="#timer"/></svg><span id="lastDuration"></span></span>
+        <span><svg class="icon" aria-hidden="true"><use href="#visible"/></svg><span id="lastCoverage"></span></span>
+      </div>
+    </section>
+    <button id="coachLink" class="card link"><span class="badge"><svg class="icon" aria-hidden="true"><use href="#footwork"/></svg></span>
+      <span>Lift recovery<small id="nextCue">Try a footwork drill</small></span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></button>
+  </div>
+</section>
+<section id="matches" hidden>
+  <section id="activity" class="card" hidden>
+    <h2>Last 7 days</h2>
+    <p id="weekTotal"></p>
+    <div id="weekBars"></div>
+    <small>Swings per day from the last 10 saved matches</small>
+  </section>
+  <h2 id="recent" hidden>Recent matches</h2>
+  <div id="matchList"></div><small id="historyLimit" hidden>Only the last 10 camera matches are kept on this phone.</small>
+  <div class="card" id="emptyMatches"><h2>No matches yet</h2><p>End your first match to see its swing counts and saved replays here.</p><button class="primary" id="firstMatch">Set up match</button></div>
+</section>
+<section id="coaching" hidden>
+  <div class="card">
+    <div class="drillInfo">
+      <div><h2>Lift recovery</h2><p>How far do you move back after a wide lift?</p></div>
+      <svg viewBox="0 0 122 108" role="img" aria-label="Move back toward your starting position after a wide lift">
+        <rect width="122" height="108" rx="20" fill="var(--mint)"/>
+        <path d="M19 16h84l9 76H10Z" fill="#13ab8c"/>
+        <path d="M26 16 18 92m78-76 8 76M16 39h90M12 82h98M61 39v53M20 21h82" fill="none" stroke="white" opacity=".85" stroke-width="1.5"/>
+        <circle cx="51" cy="64" r="12" fill="#fff" opacity=".32"/>
+        <circle cx="51" cy="64" r="6" fill="white"/>
+        <circle cx="91" cy="51" r="9" stroke="white" stroke-width="3" fill="#285fe6"/>
+        <path d="M78 51q-11 0-16 8m0-8v8l8-1" stroke="#0d3954" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      </svg>
+    </div>
+    <ol><li>Keep the camera still behind the court. Include the player’s feet.</li><li>Track one player through several wide lifts.</li><li>Confirm three lifts from that player without switching targets.</li></ol>
+    <button class="primary" id="drill">Set up lift recovery</button>
+    <small>Lift replays will be selected in match setup.</small>
+  </div>
+  <section id="pastDrills" hidden><h2>Review your lifts</h2><div id="drillList"></div></section>
+</section>
+</div></div>
+<nav aria-label="Main">
+  <button id="homeTab" aria-current="page"><svg class="icon" aria-hidden="true"><path d="M3 10l9-8 9 8v10q0 1-1 1h-5v-7H9v7H4q-1 0-1-1Z"/></svg>Home</button>
+  <button id="matchesTab"><svg class="icon" aria-hidden="true"><use href="#history"/></svg>Matches</button>
+  <button id="coachTab"><svg class="icon" aria-hidden="true"><use href="#footwork"/></svg>Coach</button>
+</nav>
+</section>
+
+<section id="options" hidden aria-label="Match setup">
+<div class="scroll" id="setupScroll"><div class="wrap">
+<header><button class="back" id="cancelOptions" aria-label="Back"><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></button><h1 id="setupTitle">Match setup</h1></header>
+<p id="fileName" hidden></p>
+<div class="columns">
+<div>
+  <section class="card settings">
+    <label>Camera view<select id="cameraView"><option value="rear">Behind court</option><option value="side">Side or diagonal</option></select></label>
+    <label>Racket hand<select id="hand"><option value="right">Right</option><option value="left">Left</option></select></label>
+    <label>Focus trail<select id="trailColor"><option value="yellow">Yellow shuttle</option><option value="white">White · preview</option></select></label>
+  </section>
+  <p id="viewHint"></p>
+</div>
+<section class="card">
+  <label class="switch"><span>Save replays<small id="recordState" role="status"></small></span>
+    <input type="checkbox" role="switch" aria-label="Save replays" id="saveClips">
+  </label>
+  <div id="rearPicks">
+    <details id="filters"><summary>Shot types <span id="selection"></span></summary>
+    <div class="picks">
+<label><input type="checkbox" id="pick0">Smashes</label>
+<label><input type="checkbox" id="pick1">Backhands</label>
+<label><input type="checkbox" id="pick2">Serves</label>
+<label><input type="checkbox" id="pick3">Drops</label>
+<label><input type="checkbox" id="pick4">Other swings</label>
+<label><input type="checkbox" id="pick5">All swings</label>
+<label><input type="checkbox" id="pick6">Drives</label>
+<label><input type="checkbox" id="pick7">Pushes</label>
+<label><input type="checkbox" id="pick8">Blocks</label>
+<label><input type="checkbox" id="pick9">Net shots</label>
+<label><input type="checkbox" id="pick10">Uncertain</label>
+    </div></details>
+    <label class="lift"><input type="checkbox" id="pick11">Lift recovery</label>
+  </div>
+</section>
+</div></div></div>
+<footer><div><small id="privacy">Silent clips include everyone in view. Get permission before recording.</small><button class="primary" id="startReplay">Start camera</button></div></footer>
+</section>
+<section id="live" hidden>
+<div class="viewer">
+  <main><video muted playsinline hidden></video><canvas></canvas><div id="status" role="status"></div></main>
+  <div id="transport" hidden>
+    <button id="toggleVideo">Play</button>
+    <div class="timeline">
+      <span id="position"></span>
+      <input type="range" id="seekVideo" min="0" step="0.1" value="0" aria-label="Choose video start">
+      <progress id="videoProgress" aria-label="Video progress" hidden></progress>
+    </div>
+    <select id="videoSpeed" aria-label="Playback speed"><option value="auto" selected>Auto</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1">1×</option></select>
+  </div>
+</div>
+<aside><div class="liveHeader"><span id="tracking" role="status">Setup</span><span id="elapsed">0:00</span></div><output id="stats" class="stats"></output><p id="personal" hidden></p><button id="changePlayer" hidden>Change player</button><button id="stop">Cancel</button></aside></section>
+<section id="report" hidden aria-label="Match analysis">
+<div class="wrap">
+<header><h1>Match report</h1><button id="closeReport">Done</button></header>
+<div class="row"><select id="picker" aria-label="Choose match"></select><button hidden id="jump">Replays</button></div>
+<p id="sourceNote" hidden></p>
+<div id="metrics"></div>
+<section id="recovery" hidden aria-label="Lift recovery">
+<h3 id="recoveryTitle"></h3>
+<p id="recoveryCue"></p>
+<small>Halfway means halfway back to your earlier sideways position within 1.2 seconds of the swing. In doubles, staying wide may be the right choice.</small>
+<button id="recoveryOpen">Review movement</button>
+</section>
+<div class="analysis">
+<section class="card"><h2 id="interval"></h2><div id="bars"></div><div class="axis"><span>0:00</span><span id="endTime"></span></div><p id="peak"></p></section>
+<section class="card"><h2>Movement estimates</h2><div id="mix"></div></section>
+</div>
+<small>Estimated movements from first lock to finish. Gaps in tracking can lower counts. <span id="saveNote"></span></small>
+<div id="shotSummary"></div><div id="movementSummary"></div>
+<section class="card" id="videoReview" hidden>
+  <h2>Video review</h2>
+  <p id="reviewHelp">For a closer look, save swing times and player positions. Run RallyLens Video Review on your Mac with this file and the original video, then load the results here.</p>
+  <div class="actions"><button id="requestReview">Save request</button><button id="readReview">Load results</button></div>
+  <input id="reviewFile" type="file" accept="application/json" hidden>
+  <small id="reviewStatus" role="status"></small>
+  <div id="videoHints"></div>
+</section>
+<section id="highlights" hidden><h2>Shot review</h2><div id="clipFilters" role="group" aria-label="Filter replays"></div><p id="clipNote" role="status"></p>
+<div id="screen" hidden><img id="still" alt="Replay">
+<div class="actions"><button id="prevFrame" aria-label="Previous frame">−1</button>
+<button id="jumpSwing" hidden>Go to swing</button><button id="pauseReplay">Pause</button><button id="nextFrame" aria-label="Next frame">+1</button>
+<button id="speedReplay">1×</button><span id="frameStamp"></span></div></div><div id="clipList"></div></section>
+</div></section><script src="learned.js"></script><script src="personal.js"></script><script src="target.js"></script><script src="motion.js"></script><script src="recovery.js"></script><script src="replay.js"></script><script src="report.js"></script><script src="weights.js"></script><script src="classify.js"></script><script src="practice.js"></script></html>

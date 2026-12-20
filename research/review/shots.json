@@ -1,0 +1,19 @@
+{
+  "Serve": ["Low / short", "High / long", "Flick", "Drive"],
+  "Smash": ["Full", "Half", "Stick", "Steep", "Flat"],
+  "Drop": ["Slow / tight", "Fast", "Slice", "Reverse slice", "Checked", "Pull drop"],
+  "Clear": ["High defensive", "Attacking / punch", "Flat", "Quick wrist"],
+  "Lift": ["High defensive", "Attacking / flick", "Flat"],
+  "Drive": ["Attacking", "Counter-drive", "Defensive", "Soft"],
+  "Net shot": ["Tight", "Spinning inward", "Spinning outward", "Plain", "Brush", "Hairpin"],
+  "Cross-net": ["Tight", "Spinning", "Hold and flick", "Plain"],
+  "Net kill": ["Tap", "Brush", "Push kill"],
+  "Push": ["Soft", "Punch", "Deep", "Midcourt"],
+  "Block": ["Soft net block", "Active block", "Reflex block", "Drive block"],
+  "Defensive return": ["Dig", "Reflex save", "Dive save", "Behind the back", "Between the legs"],
+  "Intercept": ["Cut-off", "Flat interception", "Downward interception"],
+  "Other stroke": [],
+  "Hit": [],
+  "No hit": ["Swing and miss", "Shadow swing", "Movement only", "Other player hit", "Let shuttle pass", "Service fault before contact"],
+  "Pickup": []
+}

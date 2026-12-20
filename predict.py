@@ -14,6 +14,79 @@ def features(pose):
     seq = np.stack([np.interp(query, np.flatnonzero(good), col[good]) for col in joints.T])
     return np.concatenate([seq.ravel(),np.diff(seq,axis=1).ravel()]).astype('float32')
 
+def design(x,kind):
+    if kind=='dense':return x.reshape(len(x),1,-1)
+    if kind=='graph':
+        edges=[(0,1),(0,2),(1,3),(2,4),(3,5),(0,6),(1,7),(6,7),(6,8),(7,9),(8,10),(9,11)]
+        a=np.zeros((12,12),np.float32)
+        for i,j in edges:a[i,j]=a[j,i]=1
+        a/=a.sum(1,keepdims=True)
+        neighbours=(a@x.reshape(-1,12,2)).reshape(x.shape)
+        x=np.concatenate([x,neighbours],axis=2)
+    return np.concatenate([x[:,:-2],x[:,1:-1],x[:,2:]],axis=2)
+
+def forward(x,w,b,u,c):
+    h=np.maximum(0,x@w+b)
+    return h,h.reshape(len(x),-1)@u+c
+
+def stroke_motion(x):
+    """Add arm geometry and two-frame motion to hip-centred poses."""
+    shoulders, elbows, wrists = x[:,:,:4], x[:,:,4:8], x[:,:,8:12]
+    reach = wrists - shoulders
+    delta = np.gradient(x[:,:,:12], axis=1)
+    def lengths(a):
+        return np.hypot(a[:,:,::2], a[:,:,1::2])
+    return np.concatenate([x, elbows-shoulders, wrists-elbows, reach,
+                           lengths(reach), delta, lengths(delta[:,:,8:])], axis=2)
+
+
+def stroke_kinematics(x):
+    """Arm rotation, reach and footwork in torso units, independent of the crop."""
+    joints = x.reshape(*x.shape[:2], 6, 2, 2)
+    shoulder, elbow, wrist, hip, knee, ankle = joints.transpose(2, 0, 1, 3, 4)
+    span = np.linalg.norm((shoulder - hip).mean(axis=2), axis=-1)
+    scale = np.maximum(np.median(span, axis=1), .08)[:, None, None, None]
+    upper = (elbow - shoulder) / scale
+    fore = (wrist - elbow) / scale
+    reach = upper + fore
+    velocity = np.gradient(reach, axis=1)
+    def unit(vec):
+        return vec / np.maximum(np.linalg.norm(vec, axis=-1, keepdims=True), .12)
+    a, b = unit(upper), unit(fore)
+    angle = np.stack([(a * b).sum(-1), a[..., 0]*b[..., 1] - a[..., 1]*b[..., 0]], -1)
+    limb = [a, b, angle, reach, velocity, np.gradient(velocity, axis=1),
+            (ankle - knee) / scale, np.gradient(ankle / scale, axis=1)]
+    return np.concatenate([x] + [v.reshape(*x.shape[:2], -1) for v in limb], axis=2)
+
+
+def logits(model,x):
+    """Match StrokeNet.predict, including folded temporal layers on the phone."""
+    if model['kind']=='strokes':
+        votes = [logits(member, x) for member in model['models']]
+        return (np.average(votes, axis=0, weights=model.get('weights')) + model['bias']) / model.get('temperature', 1.)
+    if model.get('kinematics'):
+        x = stroke_kinematics(x)
+    elif model.get('motion'):
+        x = stroke_motion(x)
+    a=np.clip((x-model['mean'])/model['scale'],-6,6)
+    if model['kind']!='tcn':
+        return forward(design(a,model['kind']),*map(np.asarray,model['params']))[1]
+    votes=[]
+    for member in model['members']:
+        h=a
+        for w,b in member[:-1]:
+            windows=np.concatenate([h[:,:-2],h[:,1:-1],h[:,2:]],axis=2)
+            h=np.maximum(0,windows@np.asarray(w)+b)
+        w,b=member[-1]
+        votes.append(h.reshape(len(h),-1)@np.asarray(w)+b)
+    scores = np.mean(votes,axis=0)
+    if 'families' in model:
+        # Sum subtype probabilities before averaging with the twelve-family models.
+        return np.stack([np.logaddexp.reduce(scores[:, group], axis=1)
+                         for group in model['families']], axis=1)
+    return scores
+
+
 def probabilities(features, path):
     with np.load(path,allow_pickle=False) as weights:
         z=np.clip((features-weights['mean'])/weights['scale'],-8,8)

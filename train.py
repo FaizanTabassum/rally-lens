@@ -17,7 +17,7 @@ from threadpoolctl import threadpool_limits
 
 FAMILY = {
     '切球':'drop','過度切球':'drop','過渡切球':'drop','勾球':'cross-net','平球':'drive',
-    '後場抽平球':'drive','防守回抽':'drive','挑球':'lift','防守回挑':'lift','推球':'push',
+    '小平球':'drive','小平球':'drive','後場抽平球':'drive','防守回抽':'drive','挑球':'lift','防守回挑':'lift','推球':'push',
     '撲球':'net kill','擋小球':'block','放小球':'net shot','殺球':'smash','點扣':'smash',
     '發短球':'short serve','發長球':'long serve','長球':'clear'
 }
