@@ -23,7 +23,9 @@ Watch the player in red shoes lift the shuttle, then move forward for a push. Mi
 
 **Looking for the phone or Galaxy Watch app?** The [Android and Wear OS development branch](https://github.com/FaizanTabassum/rally-lens/tree/feature/training-loop) contains the paired apps, replay corrections and wrist recorder. This branch contains the laptop models, browser review tools and local labelling workflow.
 
-[Android 0.14 setup](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/android/README.md) · [Swing timing results and limitations](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/MOBILE_TRAINING.md#phase-20-doubles-recovery-and-serve-timing)
+**Android preview 0.15** shows a live trail for yellow shuttle candidates. It can resume tracking after brief doubles overlaps and flag more overheads for smash review. The clips above show the wrist trail from the earlier preview.
+
+[Android 0.15 setup](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/android/README.md) · [Swing timing results and limitations](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/android/README.md#phase-21-shuttle-tracking-and-smash-review)
 
 ## Choose a starting point
 
