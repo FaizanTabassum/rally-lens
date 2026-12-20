@@ -2,17 +2,26 @@
 
 Rally Lens helps badminton players review a match. Set a phone behind the court, tap the player to follow, then check the swing timeline and correct the replays. A Wear OS watch can record wrist motion during the same game.
 
-**Android preview 0.14** looks for the same player after a fast lunge and picks up more short serves in our 30 fps replay test. Tap an unnumbered player’s chest, then their number to start tracking in the blue box. See [Android setup](android/README.md) and [swing timing results](MOBILE_TRAINING.md#phase-20-doubles-recovery-and-serve-timing).
-
 ## Watch the tracker
 
-[![A serve followed by a net kill](docs/tracking/serve.webp)](docs/tracking/serve.webp) | [![A lift followed by a push](docs/tracking/rally.webp)](docs/tracking/rally.webp) | [![The tracker picks up the player again as he moves into an overhead](docs/tracking/overhead.webp)](docs/tracking/overhead.webp)
-:---: | :---: | :---:
-**Serve and net kill** | **Lift and push** | **Doubles recovery**
+<p align="center">
+  <a href="docs/tracking/rally.webp"><img src="docs/tracking/lift-and-push.gif" width="416" alt="Rally Lens follows the player in red shoes through a lift and a push, tracing the racket wrist in gold."></a>
+</p>
 
-Follow the mint skeleton and the gold trail on the racket wrist. Gold dots on the timeline mark possible swings. In the third clip, watch the player in red shoes move past his partner and jump for the overhead.
+Watch the player in red shoes lift the shuttle, then move forward for a push. Mint lines follow the player’s joints. The gold trail follows the racket wrist, and the two gold dots mark possible swings.
 
-These half-speed replays use the Android detector on recorded practice footage in a desktop simulation. The shot names are human annotations. Faces are blurred and audio is removed.
+<details>
+<summary>More replays · Serve and net kill · Doubles recovery</summary>
+
+[![A serve followed by a net kill](docs/tracking/serve.webp)](docs/tracking/serve.webp) | [![The tracker picks up the player again as he moves into an overhead](docs/tracking/overhead.webp)](docs/tracking/overhead.webp)
+:---: | :---:
+**Serve and net kill** | **Doubles recovery**
+
+</details>
+
+*Half-speed practice footage processed with the Android detector in a desktop simulation. Shot names were added by hand. Faces are blurred and audio is removed.*
+
+**Android preview 0.14** looks for the same player after a fast lunge and picks up more short serves in our 30 fps replay test. Tap an unnumbered player’s chest, then their number to start tracking in the blue box. See [Android setup](android/README.md) and [swing timing results](MOBILE_TRAINING.md#phase-20-doubles-recovery-and-serve-timing).
 
 ## Try the apps
 
