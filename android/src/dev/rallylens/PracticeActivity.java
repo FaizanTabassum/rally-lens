@@ -16,7 +16,10 @@ public final class PracticeActivity extends Activity {
     private WebView web;
     private PermissionRequest waiting;
     private static final int PICK_VIDEO = 2;
+    private static final int SAVE_REQUEST = 3;
     private ValueCallback<Uri[]> pendingVideo;
+    private boolean pickingResults;
+    private String pendingRequest;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -27,6 +30,24 @@ public final class PracticeActivity extends Activity {
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);
         web.addJavascriptInterface(new ReplayWriter(this),"GalleryWriter");
+        web.addJavascriptInterface(new Object(){
+            @JavascriptInterface public void save(String request){
+                if(request==null||request.length()>2_000_000)return;
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed()||pendingRequest!=null||
+                        !("https://"+HOST+"/camera.html").equals(web.getUrl()))return;
+                    pendingRequest=request;
+                    try {
+                        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
+                            .putExtra(Intent.EXTRA_TITLE,"RallyLens-"+System.currentTimeMillis()+".json"),SAVE_REQUEST);
+                    } catch(ActivityNotFoundException|SecurityException ex) {
+                        pendingRequest=null;
+                        reviewMessage("Cannot open the file picker");
+                    }
+                });
+            }
+        },"VideoReview");
         web.addJavascriptInterface(new Object(){
             @JavascriptInterface public void cameraMode(boolean live){
                 runOnUiThread(()->{
@@ -70,13 +91,14 @@ public final class PracticeActivity extends Activity {
                 if (pendingVideo != null || !("https://" + HOST + "/camera.html").equals(view.getUrl())
                         || params.getMode() != FileChooserParams.MODE_OPEN) return false;
                 pendingVideo = callback;
+                pickingResults = java.util.Arrays.asList(params.getAcceptTypes()).contains("application/json");
                 try {
                     startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                        .addCategory(Intent.CATEGORY_OPENABLE).setType("video/*")
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType(pickingResults ? "application/json" : "video/*")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), PICK_VIDEO);
                 } catch (ActivityNotFoundException | SecurityException ex) {
                     finishPicker(null);
-                    android.widget.Toast.makeText(PracticeActivity.this, "Cannot open the video picker",
+                    android.widget.Toast.makeText(PracticeActivity.this, "Cannot open the file picker",
                         android.widget.Toast.LENGTH_SHORT).show();
                 }
                 return true;
@@ -100,13 +122,38 @@ public final class PracticeActivity extends Activity {
         setContentView(web);
         web.loadUrl("https://" + HOST + "/camera.html");
     }
+    private void reviewMessage(String text) {
+        runOnUiThread(()->{
+            if(!isFinishing()&&!isDestroyed())
+                android.widget.Toast.makeText(this,text,android.widget.Toast.LENGTH_SHORT).show();
+        });
+    }
     private void finishPicker(Uri uri) {
         ValueCallback<Uri[]> callback = pendingVideo;
         pendingVideo = null;
+        pickingResults = false;
         if (callback != null) callback.onReceiveValue(uri == null ? null : new Uri[]{uri});
     }
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == SAVE_REQUEST) {
+            String request=pendingRequest;
+            pendingRequest=null;
+            if(request==null||result!=RESULT_OK||data==null)return;
+            Uri dest=data.getData();
+            if(dest==null||!ContentResolver.SCHEME_CONTENT.equals(dest.getScheme()))return;
+            new Thread(()->{
+                try(java.io.OutputStream out=getContentResolver().openOutputStream(dest,"wt")){
+                    if(out==null)throw new IOException();
+                    out.write(request.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }catch(IOException|RuntimeException ex){
+                    reviewMessage("Could not save the review request");
+                    return;
+                }
+                reviewMessage("Review request saved");
+            },"save-video-request").start();
+            return;
+        }
         if (code != PICK_VIDEO || pendingVideo == null) return;
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (uri == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) {
@@ -115,13 +162,13 @@ public final class PracticeActivity extends Activity {
         }
         try {
             String type = getContentResolver().getType(uri);
-            if (type != null && type.startsWith("video/")) {
+            if (type != null && (pickingResults ? "application/json".equals(type) : type.startsWith("video/"))) {
                 finishPicker(uri);
                 return;
             }
         } catch (SecurityException | IllegalArgumentException ignored) {}
         finishPicker(null);
-        android.widget.Toast.makeText(this, "Choose a readable video file", android.widget.Toast.LENGTH_SHORT).show();
+        android.widget.Toast.makeText(this, "Choose a readable file of the requested type", android.widget.Toast.LENGTH_SHORT).show();
     }
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);

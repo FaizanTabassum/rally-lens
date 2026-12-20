@@ -1,5 +1,18 @@
 # Android stroke learning
 
+## Phases 28 and 29 for Android 0.23
+
+The phone retains the Phase 27 classifier. Changes to the focused tracker and shuttle detection affect which movements reach that classifier. See the [timing results](android/README.md#023-import-checks) and [Mac review instructions](android/README.md#video-review-on-a-mac).
+
+For the optional Mac pass, we refit a balanced logistic regression on 41 reviewed clips from earlier tutorials, drills, serves, singles and doubles. The video encoder stayed frozen. We took the difference between early, contact and follow-through features to reduce the influence of the court background. Neither evaluation recording supplied training clips. Both recordings informed detector and review rules, so the figures below are development results.
+
+| Input to the Mac review | Detected movements | Suggestions | Suggestions matching the reference | Unresolved |
+| --- | ---: | ---: | ---: | ---: |
+| 44 practice excerpts | 61 | 13 | 13 | 48 |
+| 36 tournament excerpts | 58 | 1 | 1 | 57 |
+
+The practice suggestions included five smashes, five serves, two clears and one lift. We grouped serve types together for scoring. The tournament suggestion was a smash. The review ran on original video windows around detected movements. A suggestion needed a reference contact within 200 ms and the correct shot family to count as a match. Most movements received no label, and the review could not recover missed contacts. A trial on fresh recordings is needed to estimate how often these suggestions will be correct elsewhere.
+
 ## Phase 27 phone classifier for Android 0.22
 
 We trained three temporal networks for 44 epochs each using 19,999 verified windows from 25 training matches and 15 eligible strokes from a separate reviewed demonstration. Two networks use 52 features per frame, including arm direction, reach and wrist velocity. The third uses joint positions with camera augmentation. The five validation matches determined the network combination, class bias and temperature. The selected pair combines the new arm-motion network with one previous pose network. Neither of the two import test videos was included in fitting or selection.

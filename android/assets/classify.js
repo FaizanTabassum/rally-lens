@@ -12,7 +12,32 @@ class StrokeNet {
     }
     this.clear()
   }
-  clear(){this.frames=[];this.waiting=[]}
+  clear(){this.frames=[];this.waiting=[];this.flight=[]}
+  observeFlight(t,detector,target){
+    if(detector.white)return
+    const q=detector.track.points.at(-1)
+    if(!q||q.t!==t)return
+    this.flight=this.flight.filter(p=>p.t<t&&t-p.t<=1.1)
+    this.flight.push({...q,cy:target.y,size:target.size})
+  }
+  // Require an approach to the selected wrist and a consistent two-sample
+  // departure. A single bright speck or a broken track is insufficient.
+  static direction(points){
+    for(let i=1;i+2<points.length;i++){
+      const a=points[i-1],b=points[i],c=points[i+1],d=points[i+2]
+      if(!b.near||!b.linked||!c.linked||!d.linked||Math.abs(b.t)>.16)continue
+      if(b.t-a.t>.10||c.t-b.t>.10||d.t-c.t>.10||d.t<=b.t)continue
+      const dx=d.x-b.x,dy=d.y-b.y,length=Math.hypot(dx,dy)
+      const incoming=Math.hypot(b.x-a.x,b.y-a.y)
+      if(incoming<.2*b.size||length<Math.max(.75,7*(d.t-b.t))*b.size)continue
+      if((b.x-a.x)*dx+(b.y-a.y)*dy>.45*incoming*length)continue
+      if((c.x-b.x)*(d.x-c.x)+(c.y-b.y)*(d.y-c.y)<=0)continue
+      const height=(b.cy-b.y)/b.size
+      if(dy<-.55*length)return height>1.1?'high contact, rising path':height<.4?'low contact, rising path':null
+      if(height>1.2&&dy>.35*length&&length>12*(d.t-b.t)*b.size)return 'high contact, falling path'
+    }
+    return null
+  }
   observe(t,p,aspect){
     const visible=p.filter(q=>q.visibility>.5)
     if(visible.length<10||[11,12,23,24].some(i=>p[i].visibility<.4))return
@@ -134,11 +159,17 @@ class StrokeNet {
     const job=this.jobs.get(id)
     if(!job)return
     this.jobs.delete(id)
-    this.apply(job.result,job.seq,prediction||this.predict(job.seq))
+    if(!prediction)prediction=this.classification(job.seq,job.flight)
+    this.apply(job.result,job.seq,prediction)
   }
   drain(t=Infinity){
     // Finish before replay filters are applied at +1.5 s or a report is saved.
     if(this.jobs?.size)for(const [id,job] of this.jobs)if(t-job.at>=1.35)this.complete(id)
+  }
+  classification(seq,flight){
+    const vote=this.predict(seq)
+    if(flight?.length)vote.flightCue=StrokeNet.direction(flight)
+    return vote
   }
   apply(result,seq,prediction){
     Object.assign(result,prediction,{seq})
@@ -154,10 +185,11 @@ class StrokeNet {
       const {t:at,result}=this.waiting.shift()
       const seq=this.sequence(at)
       if(!seq)continue
-      if(!this.worker){this.apply(result,seq,this.predict(seq));continue}
+      const flight=result.anchor?this.flight.filter(p=>Math.abs(p.t-at)<=.36).map(p=>({...p,t:p.t-at})):undefined
+      if(!this.worker){this.apply(result,seq,this.classification(seq,flight));continue}
       const id=++this.ticket
-      this.jobs.set(id,{at,result,seq})
-      try{this.worker.postMessage({id,seq})}catch{this.complete(id)}
+      this.jobs.set(id,{at,result,seq,flight})
+      try{this.worker.postMessage({id,seq,flight})}catch{this.complete(id)}
     }
   }
 }
@@ -165,6 +197,6 @@ if(typeof importScripts==='function'){
   self.window=self // The bundled weights assign window.strokeWeights.
   importScripts('weights.js')
   const model=new StrokeNet(self.strokeWeights)
-  self.onmessage=({data:{id,seq}})=>self.postMessage({id,prediction:model.predict(seq)})
+  self.onmessage=({data:{id,seq,flight}})=>self.postMessage({id,prediction:model.classification(seq,flight)})
 }
 if(typeof module!=='undefined')module.exports=StrokeNet

@@ -396,6 +396,9 @@ else {
      const title=document.createElement('span')
      title.textContent=matchClock(c.at+(game.videoStart||0))+' · '+(c.review||c.hint||c.shot||c.label)+(c.review&&c.review!=='unsure'?' · reviewed':'')+
      (c.variation?' · '+c.variation:'')+(!c.review&&!c.hint&&c.shot!=='unsure'&&Number.isFinite(c.score)?' · '+Math.round(c.score*100)+'%':'')
+     const videoHint=game.videoHints?.[c.index]
+     if(videoHint&&!c.review)title.textContent+=' · Video suggests '+videoHint.shot
+     else if(game.trails?.[c.index]&&!c.review)title.textContent+=' · Shuttle candidate · '+game.trails[c.index]
      row.append(title);box.append(row)
      if(c.state!=='ready'){
        row.append({saved:'Saved to Gallery',deleted:'Deleted',pending:'Preparing…',failed:'Clip unavailable'}[c.state])

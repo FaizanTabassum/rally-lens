@@ -27,7 +27,7 @@ let match=null,until=-1,estimateUntil=-1;
 // Match time follows the source. Pausing or watching at half speed never
 // changes the real duration of a swing, interval or recovery window.
 const now=()=>url?video.currentTime:performance.now()/1000;
-let redraw=false,scaled=null;
+let redraw=false,scaled=null,recordingBytes=0;
 const seek=$('#seekVideo'),progress=$('#videoProgress'),toggle=$('#toggleVideo');
 function position(){
   const t=video.currentTime
@@ -71,6 +71,7 @@ seek.oninput=()=>{
   position()
 }
 function openRecording(file,id){
+  recordingBytes=file.size
   url=URL.createObjectURL(file)
   video.onplay=video.onpause=playbackState
   video.onerror=()=>{if(run===id)fail('Could not read this video. Try a locally saved H.264 MP4.')}
@@ -281,7 +282,15 @@ net.onResult=result=>{
 function stopPractice(){
   net.drain()
   const completed=match?.finish(now());
-  if(completed&&url)completed.videoStart=match.start
+  if(completed&&url){
+    completed.videoStart=match.start
+    if(!match.reviewFirst&&match.results.length&&match.results.every(r=>r.anchor)){
+      if(match.results.some(r=>r.flightCue))completed.trails=match.results.map(r=>r.flightCue||null)
+      completed.sourceBytes=recordingBytes
+      completed.sourceDuration=video.duration
+      completed.anchors=match.results.map(r=>[...r.anchor,r.top||null,!!r.serveMotion&&r.gap>=2.5])
+    }
+  }
   match=null;
   run++;cancelAnimationFrame(loop)
   video.onloadeddata=video.onended=video.onerror=video.onplay=video.onpause=null
@@ -375,12 +384,17 @@ async function start(file=null){
           // A large change of scale between detectors can mimic a strike.
           // Let the main view confirm wrist movement after recovery.
           const kind=lock.retried?undefined:detector.update(previous,p,$('#hand').value,canvas.width/canvas.height,lock.area,pixels);
+          if(url&&lock.area&&!lock.retried&&!match.reviewFirst)net.observeFlight(previous,detector,lock.target)
           if(lock.area)drawShuttle(detector.trail);
           match.frame(url?previous:now(),true,kind);
           if(kind){
             const guess=match.reviewFirst?undefined:personal.predict(previous)
             const gap=match.events.length<2?Infinity:match.events.at(-1)[0]-match.events.at(-2)[0]
             const result={index:match.events.length-1,selection:coach.selection,gap,reviewFirst:match.reviewFirst,hand:$('#hand').value,version:net.model.version}
+            if(url&&!match.reviewFirst){
+              const {x,y,size}=lock.target
+              result.anchor=[x*canvas.height/canvas.width,y,size].map(v=>Math.round(v*10000)/10000)
+            }
             result.serveMotion=detector.candidates.includes('Serves')
             match.results.push(result)
             if(detector.candidates.includes('Smash attempts'))match.suggestSmash(result)

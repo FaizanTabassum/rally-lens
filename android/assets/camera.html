@@ -194,7 +194,16 @@
 <section class="card"><h2>Movement estimates</h2><div id="mix"></div></section>
 </div>
 <small>Estimated movements from first lock to finish. Gaps in tracking can lower counts. <span id="saveNote"></span></small>
-<div id="shotSummary"></div><div id="movementSummary"></div><section id="highlights" hidden><h2>Shot review</h2><div id="clipFilters" role="group" aria-label="Filter replays"></div><p id="clipNote" role="status"></p>
+<div id="shotSummary"></div><div id="movementSummary"></div>
+<section class="card" id="videoReview" hidden>
+  <h2>Video review</h2>
+  <p id="reviewHelp">For a closer look, save swing times and player positions. Run RallyLens Video Review on your Mac with this file and the original video, then load the results here.</p>
+  <div class="actions"><button id="requestReview">Save request</button><button id="readReview">Load results</button></div>
+  <input id="reviewFile" type="file" accept="application/json" hidden>
+  <small id="reviewStatus" role="status"></small>
+  <div id="videoHints"></div>
+</section>
+<section id="highlights" hidden><h2>Shot review</h2><div id="clipFilters" role="group" aria-label="Filter replays"></div><p id="clipNote" role="status"></p>
 <div id="screen" hidden><img id="still" alt="Replay">
 <div class="actions"><button id="prevFrame" aria-label="Previous frame">−1</button>
 <button id="jumpSwing" hidden>Go to swing</button><button id="pauseReplay">Pause</button><button id="nextFrame" aria-label="Next frame">+1</button>

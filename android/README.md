@@ -1,4 +1,4 @@
-# Rally Lens for Android 0.22
+# Rally Lens for Android 0.23
 
 ## Import a video
 
@@ -20,6 +20,47 @@ The picker gives Rally Lens access to the chosen file without requiring camera a
 4. Tap **End match** to see the report. Use **Matches** for your recent reports and seven days of activity from the last ten reports. Watch recordings stay separate.
 
 Use **Coach** to start a lift drill. The drill explicitly selects lift replays in setup. Before recording, get permission from everyone in view.
+
+## 0.23 import checks
+
+The focused tracker now compares foot and torso movement during lunges. Two detections with matching feet and torso positions can be treated as one body. A nearby player still blocks a recovery attempt. For a yellow shuttle, the detector checks for a low outward serve when the racket wrist is hidden and a descending approach to a stretched wrist. It also filters some downward arm resets.
+
+We replayed the original videos on a Mac using the Android tracking and swing scripts, identical starting taps and 15 samples per second. Each marked contact could match one movement within 200 ms. Extra triggers can include mistimed strokes. A smash flag includes possible smashes and measures timing only.
+
+| Recording | Version | Frames with a pose | Contacts matched | Extra triggers | Marked smashes flagged | Total smash flags |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Practice, 44 excerpts | 0.22 | 2,449/2,857 | 47/63 | 12 | 5/8 | 8 |
+| Practice, 44 excerpts | 0.23 | 2,450/2,857 | 51/63 | 10 | 5/8 | 8 |
+| Tournament, 36 excerpts | 0.22 | 1,328/2,753 | 18/62 | 44 | 1/7 | 7 |
+| Tournament, 36 excerpts | 0.23 | 1,377/2,753 | 18/62 | 40 | 1/7 | 8 |
+
+Three additional serves and one lift matched in the practice recording. A separate 92-second run on that recording returned 1,155 poses in the 1,373 frames after selection, with 14 triggers and four overhead flags, unchanged from 0.22. Pose coverage alone cannot verify player identity. Both recordings informed development. Some tournament marks were software-assisted. Full games and physical devices still need testing.
+
+## Video review on a Mac
+
+1. Import a rear-view match on the phone. Select **All swings** if you want to check every replay. End the match, then choose **Video review** and **Save request**. This option requires at least one detected movement in a new import.
+2. Copy the JSON request and the original, unchanged video to a Mac with the local models set up. The request contains player locations, times, file size, duration and estimates. Keep it private.
+3. Double-click `RallyLens-Video-Review.command` from the project folder and select those two files. The result appears next to the request with the suffix `.review.json`. Existing results are never overwritten.
+4. Transfer the result back to the phone. Open the same match under **Matches**, then choose **Load results**. Check each suggestion against the replay. The phone keeps manual corrections and only saves a training label when you submit one.
+
+The [development tests](../MOBILE_TRAINING.md#phases-28-and-29-for-android-023) yielded 13 suggestions for 61 practice movements and one for 58 tournament movements.
+
+The Mac uses a one-second window around each detected swing. V-JEPA 2 compares the player’s movement before, during and after the swing. The review also looks for a nearby racket and shuttle turn. A fast overhead can yield a possible smash with no visible racket contact. The review cannot find swings that the phone missed. It leaves weak evidence unresolved.
+
+### Local setup
+
+The Mac review is optional. The APK and repository omit private clips and video model files. The launcher uses FFmpeg on PATH and a Python environment at `data/phase28/env/bin/python` with NumPy, OpenCV, PyTorch and ONNX Runtime. Set `RALLY_REVIEW_PYTHON` to use another interpreter. The following local files are required.
+
+- `data/vjepa2/model.safetensors` for the [frozen video encoder](../research/README.md)
+- `data/vision/tracknet.onnx`, `racket-det.onnx` and `racket-pose.onnx` in the same vision directory
+- `data/phase29/head.npz` or a compatible classifier specified by `RALLY_REVIEW_HEAD`
+
+To fit a classifier on your own reviewed clips, install scikit-learn and use the [training CSV format](../research/README.md). Include at least three shot families. The fitting command uses the training split. Choose a new output path.
+
+```sh
+python -m research.video_review --fit reviewed.csv --head strokes.npz
+python -m research.video_review --head strokes.npz request.json match.mp4
+```
 
 ## 0.22 import checks
 
@@ -165,7 +206,7 @@ Set `JAVA_HOME` to JDK 17 or later. Use Bash on macOS or Linux with zip availabl
     node mobile/test.js
     ./android/build-apk.sh
 
-The script uses `artifacts/mobile.json` by default. Set `RALLY_STROKES` to an absolute model path to override it. The published 0.22 test APKs use `RALLY_STROKES="$PWD/data/phase27/mobile.json"` from the project root. The optional V-JEPA experiment runs separately on a computer.
+The script uses `artifacts/mobile.json` by default. Set `RALLY_STROKES` to an absolute model path to override it. The published 0.23 test APKs use `RALLY_STROKES="$PWD/data/phase27/mobile.json"` from the project root. The optional V-JEPA experiment runs separately on a computer.
 
 The script verifies android/build/Rally-Lens.apk. It creates a local
 debug key on first use. Keep it private. Set RALLY_LENS_DEBUG_KEYSTORE

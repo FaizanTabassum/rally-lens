@@ -73,7 +73,27 @@ function recentActivity(games,today=new Date()){
   }
   return {days,duration,count}
 }
-if(typeof module!=='undefined')module.exports={Match,summarize,recentActivity}
+function reviewRequest(game){
+  return {format:'rallylens-request-1',match:game.date,bytes:game.sourceBytes,duration:game.sourceDuration,
+    events:game.events.map(([at,kind],i)=>({
+      time:game.videoStart+at,anchor:game.anchors[i].slice(0,3),pose:game.anchors[i][3],
+      estimate:game.shots[i],overhead:kind===0,serveMotion:game.anchors[i][4]===true
+    }))}
+}
+function readReview(game,result){
+  const labels=['smash','clear','drop','net shot','net kill','block','push','lift','drive','serve','cross-net']
+  if(result?.format!=='rallylens-review-1'||result.match!==game.date||
+    !['vjepa2-vitl-256','vjepa2.1-vitl-384'].includes(result.encoder)||
+    !Array.isArray(result.events)||result.events.length!==game.events.length)throw Error('Wrong match')
+  return result.events.map((e,i)=>{
+    if(!Number.isFinite(e.time)||Math.abs(e.time-game.videoStart-game.events[i][0])>.001||
+      e.suggestion!==null&&!labels.includes(e.suggestion))throw Error('Bad result')
+    if(!e.suggestion)return null
+    const why=e.evidence?.racket===true?'racket and flight':e.evidence?.turn===true?'shuttle turn':'video and overhead flag'
+    return {shot:e.suggestion,why}
+  })
+}
+if(typeof module!=='undefined')module.exports={Match,summarize,recentActivity,reviewRequest,readReview}
 else {
   const historyKey='rally.matches.1'
   const get=id=>document.getElementById(id)
@@ -160,9 +180,50 @@ else {
     get('drillList').replaceChildren(...drills)
   }
   dashboard()
+  const file=get('reviewFile'),status=get('reviewStatus')
+  get('requestReview').onclick=()=>{
+    const game=games[picker.selectedIndex]
+    const request=JSON.stringify(reviewRequest(game))
+    if(game.events.length>5000||request.length>2000000){
+      status.textContent='Too many swings for one review. Import a shorter section.'
+      return
+    }
+    window.VideoReview.save(request)
+  }
+  get('readReview').onclick=()=>file.click()
+  file.onchange=async()=>{
+    const game=games[picker.selectedIndex],item=file.files[0]
+    file.value=''
+    if(!item)return
+    try{
+      if(!game?.anchors||item.size>2000000)throw Error()
+      const result=JSON.parse(await item.text())
+      const hints=readReview(game,result)
+      if(game!==games[picker.selectedIndex])return
+      game.videoHints=hints
+      game.videoEncoder=result.encoder
+      window.clipsChanged(game)
+    }catch{
+      if(game===games[picker.selectedIndex])status.textContent='Choose the result JSON for this match.'
+    }
+  }
   function render(index){
     const game=games[index],{duration,tracked,events}=game
     const imported=Number.isFinite(game.videoStart)
+    get('videoReview').hidden=!game.anchors?.length||!window.VideoReview||game.reviewFirst
+    const hints=game.videoHints||[]
+    const trails=game.trails||[]
+    status.textContent=hints.length?
+      (game.videoEncoder==='vjepa2.1-vitl-384'?'V-JEPA 2.1':'V-JEPA 2')+' · '+hints.filter(Boolean).length+
+      ' suggestions for '+events.length+' swings. Check each replay before confirming.':''
+    const confirmed=new Set((game.clips||[]).filter(c=>c.review).map(c=>c.index))
+    get('videoHints').replaceChildren(...events.flatMap((_,i)=>{
+      const h=hints[i],trail=trails[i]
+      if((!h&&!trail)||confirmed.has(i))return []
+      const row=document.createElement('small')
+      row.textContent=matchClock(game.videoStart+events[i][0])+(h?' · Possible '+h.shot+' · '+h.why:' · Shuttle candidate · '+trail)
+      return [row]
+    }))
     get('sourceNote').hidden=!imported
     get('sourceNote').textContent=imported?'Video from '+matchClock(game.videoStart)+' to '+
       matchClock(game.videoStart+duration)+' · Replay times refer to the original video.':''

@@ -74,7 +74,7 @@ class ShuttleTrack {
       const rank=strength+Math.min(n,20)+(linked&&distance>.1*torso?20:0)+(near?20:0)
       if(rank>score){score=rank;best={x,y,t,linked,near}}
     }
-    this.points=best?.linked?this.points.filter(q=>t-q.t<=.20):[]
+    this.points=best?.linked?this.points.filter(q=>t-q.t<=.200001):[]
     if(best)this.points.push(best)
     return best
   }
@@ -116,13 +116,29 @@ class SwingDetector {
     // A short serve can hide the racket wrist. Look for the shuttle leaving
     // the hands quickly while the visible free hand moves away.
     if(spot?.linked&&b?.spot&&spot.y<b.spot.y&&nearHands&&stable&&t-this.lastSwing>2.5){
-      const travel=Math.hypot(spot.x-b.spot.x,spot.y-b.spot.y)
+      const dx=spot.x-b.spot.x,rise=b.spot.y-spot.y,travel=Math.hypot(dx,rise)
       release=travel>.4*torso&&travel>(t-b.t)*7*torso&&
         b.spot.y>shoulder+.55*torso&&
         this.flight.some(q=>q.spot&&q.t<b.t&&t-q.t<=.15&&q.free?.visibility>.6&&
           Math.hypot((free.x-q.free.x)*aspect,free.y-q.free.y)>.2*torso)
+      // A compact serve can leave wrist range in two frames. Require a
+      // low, outward launch while the racket hand is occluded.
+      if(b.hidden&&b.spot.y>shoulder+.65*torso&&rise>.12*torso&&
+         travel>Math.max(.35,6*(t-b.t))*torso&&Math.abs(b.spot.x-sx)>.8*torso&&
+         dx*(b.spot.x-sx)>0)release=true
     }
-    this.flight.push({t,spot,free,hx,hy,hidden:wrist.visibility<.38})
+    // At full stretch the wrist may barely move. Check that a descending
+    // trail closes on the hand before disappearing within racket reach.
+    const path=this.track.points,start=path[0]
+    let incoming=false
+    if(spot&&path.length>=3&&t-start.t>=.1&&wrist.visibility>.65&&Math.abs(wrist.x*aspect-sx)>.8*torso){
+      const gap=q=>Math.hypot(q.x-wrist.x*aspect,q.y-wrist.y)/torso
+      const end=gap(spot)
+      incoming=end<1.15&&gap(start)-end>Math.max(.8,4*(t-start.t))&&
+        gap(path.at(-2))>end+.15&&spot.y-start.y>.5*torso
+    }
+    this.flight.push({t,spot,free,hx,hy,incoming,hidden:wrist.visibility<.38})
+    if(!point&&b?.incoming&&t-b.t<=.1&&wrist.visibility>.6)return {reach:true}
     if(a?.spot&&b?.spot&&b.t-a.t<=.10){
       // A single missing sample may interrupt a rise. Never join distant
       // objects or infer a turn from an unlinked observation.
@@ -131,8 +147,6 @@ class SwingDetector {
       moving=distance>.2*torso&&distance<torso*flightLimit(b.t-a.t)
       turned=moving&&b.spot.linked&&spot?.linked&&dx*(spot.x-b.spot.x)+dy*(spot.y-b.spot.y)<0
     }
-    const path=this.track.points
-    const start=path[0]
     // A front-facing pose can hide the racket arm at full extension. Look
     // for a fast pass by the outstretched visible hand and a moving torso.
     const speed=path.length>=3?Math.hypot(point.x-start.x,point.y-start.y)/(t-start.t)/torso:0
@@ -243,6 +257,8 @@ class SwingDetector {
       else if(p.axis===sample.axis&&p.x*p.axis<-.2&&dx*p.axis>.78&&Math.abs(dy)<Math.abs(dx))kind='Backhands'
       else if(assisted||travel>=1.02 && (Math.abs(dx)>.68||dy>0||sample.y>-.45))kind='Other swings'
       if(kind){
+        // A low, downward reset without a shuttle is often a return to ready.
+        if(area&&!flight&&!launch&&sample.y>1&&dy>.45&&p.y>-.35)continue
         // In a full-court view there is no shuttle trail to distinguish
         // returning the racket to waist level from a second hit.
         if(!area&&kind==='Other swings'&&sample.y>.5&&t-this.lastSwing<.72&&

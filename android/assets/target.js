@@ -166,7 +166,7 @@ class PlayerLock {
   retry(poses,crop,t,width,height,pixels,thumbnail){
     const a=this.target,area=this.area
     if(!a||!this.court||this.crossing||this.pending||this.lost||!this.identity?.kit||t<=a.t||t-a.t>.55)return
-    if(area&&this.people.length&&!this.redShoes)return
+    if(area&&!this.redShoes&&this.people.some(p=>Math.hypot(p.x-a.x,p.y-a.y)<1.1*a.size))return
     // Project the independent pose back into the primary input, so pixels,
     // clothing comparisons and wrist coordinates all refer to the same view.
     const w=area?.side||width,h=area?.side||height
@@ -220,7 +220,7 @@ class PlayerLock {
       if(!this.area&&this.people.some(q=>Math.hypot(x-q.x,y-q.y)<.22*size&&Math.abs(q.size-size)<.2*size))continue
       const foot=CourtTrack.foot(pose,aspect,size,y)
       const body={pose,x,y,size,t,vx:0,vy:0,red,shoe,shirt,kit,foot}
-      if(!this.area&&this.court&&this.people.some(q=>this.court.sameBody(q,body)))continue
+      if(this.court&&this.people.some(q=>this.court.sameBody(q,body)))continue
       this.people.push(body)
     }
     const a=this.target
@@ -250,7 +250,7 @@ class PlayerLock {
       let d=Math.hypot(p.x-a.x-a.vx*lead,p.y-a.y-a.vy*lead)/a.size
       // A lunge changes the apparent torso length. A second observation
       // at the feet can confirm the same athlete during that change.
-      if(!this.area&&p.foot&&a.foot&&this.court&&this.court.last===a){
+      if(p.foot&&a.foot&&this.court&&this.court.last===a){
         const {vx,vy,size}=this.court
         const feet=Math.hypot(p.foot.x-a.foot.x-vx*lead,p.foot.y-a.foot.y-vy*lead)/size
         const body=Math.hypot(p.x-a.x-vx*lead,p.y-a.y-vy*lead)/size

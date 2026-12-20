@@ -52,7 +52,7 @@ class DistilledEncoder:
         self.last = output
 
     @torch.inference_mode()
-    def __call__(self, frames):
+    def temporal(self, frames):
         if frames.shape != (16,384,384,3):
             raise ValueError('Expected 16 RGB frames at 384px')
         x = torch.from_numpy(frames).permute(3,0,1,2).float().to(self.device) / 255.
@@ -63,5 +63,15 @@ class DistilledEncoder:
         if self.last is None or not torch.equal(tokens, self.last):
             raise ValueError('Encoder bypassed the final normalization')
         self.last = None
-        feature, self.channel_share = pooled_feature(tokens)
-        return feature
+        _, self.channel_share = pooled_feature(tokens)
+        return temporal_pool(tokens)
+
+    def __call__(self, frames):
+        return self.temporal(frames).mean(axis=0)
+
+
+def temporal_pool(tokens):
+    # Eight consecutive pairs of frames, each with 24 by 24 spatial patches.
+    if tokens.shape != (1, 8*24*24, 1024):
+        raise ValueError('Unexpected V-JEPA 2.1 temporal layout')
+    return tokens.float().reshape(8, 24*24, 1024).mean(dim=1).cpu().numpy()

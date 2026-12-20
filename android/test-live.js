@@ -773,4 +773,70 @@ async function testImport(){
   assert.equal(requests,0)
   console.log('Import, picker cancel, 4K scaling, video clock, pause, background, seek, EOF and cleanup passed')
 }
-testImport().catch(err=>{console.error(err);process.exitCode=1})
+// A two-frame serve needs an occluded wrist, close hands and an outward launch.
+for(const hand of ['left','right']){
+  const outward=hand==='right'?1:-1
+  const launch=(sign,hidden)=>{
+    const det=new Detector(),p=player(.5)
+    p[23].y=p[24].y=.575
+    for(const i of [15,16]){
+      p[i].x+=outward*.02
+      p[i].y=.55
+    }
+    p[hand==='right'?16:15].visibility=hidden?.25:.9
+    const step=(t,x,y)=>det.update(t,p,hand,16/9,area,patchAt(160+outward*x,y))
+    assert.equal(step(0,56,205),undefined)
+    const kind=step(.067,56+sign*24,190)
+    return kind&&det.candidates.includes('Serves')
+  }
+  assert(launch(1,true))
+  assert(!launch(-1,true))
+  assert(!launch(1,false))
+}
+{
+  const det=new Detector(),p=player(.5)
+  p[23].y=p[24].y=.575
+  p[16].x+=.04
+  const step=(t,pixels)=>det.update(t,p,'right',16/9,area,pixels)
+  for(let i=0;i<4;i++)assert(!step(.6+i/15,patchAt(301-i*17,118+i*14)))
+  assert.equal(step(.6+4/15,plain),'Other swings')
+  assert(!step(.6+5/15,plain))
+}
+async function testVideoReview(){
+  const {nodes:n,env}=boot(),win=env.window
+  let request
+  win.VideoReview={save:text=>{request=JSON.parse(text)}}
+  const game={date:100,duration:8,tracked:6,videoStart:30,sourceBytes:123,sourceDuration:60,
+    events:[[1,2],[4,0]],shots:['unsure','possible smash'],reviewFirst:false,
+    anchors:[[.33,.48,.08,null,true],[.45,.42,.07,'clear',false]],clips:[{index:1,review:'drop'}]}
+  win.saveMatch(game)
+  assert(!n.videoReview.hidden)
+  n.requestReview.onclick()
+  assert.equal(request.format,'rallylens-request-1')
+  assert.equal(request.bytes,123)
+  assert.deepEqual(request.events.map(e=>[e.time,e.serveMotion,e.overhead]),[[31,true,false],[34,false,true]])
+  const good={format:'rallylens-review-1',match:100,encoder:'vjepa2-vitl-256',
+    events:[{time:31,suggestion:'serve',evidence:{turn:true}},{time:34,suggestion:'smash'}]}
+  async function load(result,size=250){
+    n.reviewFile.files=[{size,text:async()=>JSON.stringify(result)}]
+    await n.reviewFile.onchange()
+  }
+  for(const wrong of [{match:101},{events:[]},{encoder:'unknown'},
+    {events:[{time:33,suggestion:null},good.events[1]]},
+    {events:[{time:31,suggestion:'unknown'},good.events[1]]}]){
+    await load({...good,...wrong})
+    assert(!game.videoHints)
+  }
+  await load(good,2000001)
+  assert(!game.videoHints)
+  await load(good)
+  assert.equal(n.videoHints.children.length,1)
+  assert.match(n.videoHints.children[0].textContent,/0:31 · Possible serve/)
+  assert.match(n.shotSummary.textContent,/drop 1/)
+  assert.equal(game.shots[0],'unsure')
+  assert.equal(JSON.parse(storage.get('rally.matches.1'))[0].videoHints[0].shot,'serve')
+  win.saveMatch({...game,reviewFirst:true})
+  assert(n.videoReview.hidden)
+  console.log('Contact cues, review transfer, invalid files and manual corrections passed')
+}
+testImport().then(testVideoReview).catch(err=>{console.error(err);process.exitCode=1})
