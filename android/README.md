@@ -1,4 +1,4 @@
-# Rally Lens for Android 0.21
+# Rally Lens for Android 0.22
 
 ## Import a video
 
@@ -20,6 +20,23 @@ The picker gives Rally Lens access to the chosen file without requiring camera a
 4. Tap **End match** to see the report. Use **Matches** for your recent reports and seven days of activity from the last ten reports. Watch recordings stay separate.
 
 Use **Coach** to start a lift drill. The drill explicitly selects lift replays in setup. Before recording, get permission from everyone in view.
+
+## 0.22 import checks
+
+A court tracker follows the selected player's torso and feet through lateral steps and lunges. If the main pose detector misses them during an import, a second detector can check a crop along their predicted path. Recovery still requires evidence from the image. The crop alone cannot trigger a swing. A player selected at the far end of the court also has a size limit to reduce switches to people in the foreground. The second detector can cost memory and processing time. If it fails, the main detector continues.
+
+We replayed the opening 92 seconds of a doubles recording on a computer with the packaged phone scripts. At 15 samples per second, the tracker returned a pose on 1,155 of 1,373 frames after one tap, up from 1,107. The longest gap was still 2.47 seconds. Both versions flagged the same four overheads. Of 14 movements in 0.22, the report showed one smash, three possible smashes, one long serve and nine unsure results.
+
+We also ran the tracking and swing logic on 80 focused excerpts with the same starting taps at 15 samples per second. Each contact could match one trigger within 200 ms. A smash flag includes possible smashes and measures timing only.
+
+| Recording | Version | Frames with a pose | Contacts matched | Extra triggers | Marked smashes flagged | Total smash flags |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Practice, 44 excerpts | 0.21 | 2,447/2,857 | 47/63 | 12 | 5/8 | 8 |
+| Practice, 44 excerpts | 0.22 | 2,449/2,857 | 47/63 | 12 | 5/8 | 8 |
+| Tournament, 36 excerpts | 0.21 | 1,425/2,753 | 18/62 | 43 | 1/7 | 6 |
+| Tournament, 36 excerpts | 0.22 | 1,328/2,753 | 18/62 | 44 | 1/7 | 7 |
+
+Most of the tournament coverage drop came from one sequence in which the older tracker followed a much larger body after a crossing. Pausing can avoid a switch, but pose counts alone cannot establish identity. Both recordings informed tracker development. Neither was used to fit or select the [new shot model](../MOBILE_TRAINING.md). Contact detection and smash recall remain weak in doubles. Full games and physical Android performance still need testing.
 
 ## 0.21 import checks
 
@@ -148,7 +165,7 @@ Set `JAVA_HOME` to JDK 17 or later. Use Bash on macOS or Linux with zip availabl
     node mobile/test.js
     ./android/build-apk.sh
 
-The script uses `artifacts/mobile.json` by default. Set `RALLY_STROKES` to an absolute model path to override it. The published 0.21 test APKs use the same Phase 17 stroke model as 0.19. The optional V-JEPA experiment runs separately on a computer.
+The script uses `artifacts/mobile.json` by default. Set `RALLY_STROKES` to an absolute model path to override it. The published 0.22 test APKs use `RALLY_STROKES="$PWD/data/phase27/mobile.json"` from the project root. The optional V-JEPA experiment runs separately on a computer.
 
 The script verifies android/build/Rally-Lens.apk. It creates a local
 debug key on first use. Keep it private. Set RALLY_LENS_DEBUG_KEYSTORE

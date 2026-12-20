@@ -1,5 +1,29 @@
 # Android stroke learning
 
+## Phase 27 phone classifier for Android 0.22
+
+We trained three temporal networks for 44 epochs each using 19,999 verified windows from 25 training matches and 15 eligible strokes from a separate reviewed demonstration. Two networks use 52 features per frame, including arm direction, reach and wrist velocity. The third uses joint positions with camera augmentation. The five validation matches determined the network combination, class bias and temperature. The selected pair combines the new arm-motion network with one previous pose network. Neither of the two import test videos was included in fitting or selection.
+
+| Pre-cut shots from six held-out players | 0.21 | 0.22 |
+| --- | ---: | ---: |
+| Correct first choice | 1,198/1,775 | 1,215/1,775 |
+| Smashes identified | 147/198 | 150/198 |
+| Smash precision | 69.0% | 68.8% |
+| Correct at scores of 0.70 or higher | 768/927 | 795/974 |
+
+At the 0.70 cutoff, the new model answered 47 more cases and accuracy on those it answered fell from 82.8% to 81.6%. On a separate practice recording, 55 of 65 supported marks yielded usable pose windows. Both models got 19 first choices and 29 top-two suggestions right on these 55 windows, grouping serve types. A pre-cut shot gives the model the contact time. See the [import checks](android/README.md#022-import-checks) for missed contacts and extra triggers.
+
+Use the Phase 17 inputs, the Phase 17 phone export and a prepared demonstration directory. The local training assets are excluded from the repository. Omitting the optional demonstrations changes the training set.
+
+```sh
+python -m research.phone_motion --fit --demos "$REVIEWED_DEMOS"
+python -m research.verify_mobile data/phase27/mobile.json
+python -m unittest research.test_phone_motion
+node android/test-live.js
+```
+
+The exported model is `5d7d9d2707c2`. The JavaScript and Python inference parity check passed on all 1,775 examples.
+
 ## Phase 20 doubles recovery and serve timing
 
 In focused mode a player who moves outside the usual tracking radius can be picked up again before the 650 ms timeout. Recovery requires a unique red-shoe candidate in two consecutive samples. The tracker checks position, size and separation from other players, then starts a fresh motion history. The detector also compares yellow motion over at least 50 ms for turns and watches the free hand during compact serves. The Phase 17 shot classifier stays unchanged.
@@ -74,7 +98,7 @@ These are pose-window tests. The live app also needs a detected swing, a continu
 
 ## Desktop doubles comparison
 
-Run `python -m research.court_returns` after the Phase 16 benchmarks and the two local match 10 visual checks. The comparison leaves contact times and court sides fixed. The trial uses tape-relative height, approach, return and gaps. Only the development folds set the override threshold. The original labels remain in `hint`, and alternatives appear in `trial` in the generated `court-results.json`. The main Smash Hut check regressed from 22 to 18 correct across 32 supported marks, so the trial is for review only.
+Run `python -m research.court_returns` after the Phase 16 benchmarks and the two local match 10 visual checks. The comparison leaves contact times and court sides fixed. The trial uses tape-relative height, approach, return and gaps. Only the development folds set the override threshold. The original labels remain in `hint`, and alternatives appear in `trial` in the generated `court-results.json`. The main tournament check regressed from 22 to 18 correct across 32 supported marks, so the trial is for review only.
 
 ## Reviewing swings
 

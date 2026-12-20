@@ -2,20 +2,22 @@
 
 Rally Lens helps badminton players review a match. Import a recording or set a phone behind the court, tap the player to follow, then check the swing timeline and correct the replays. A Wear OS watch can record wrist motion during the same game.
 
-## Get Rally Lens for Android 0.21.0
+## Get Rally Lens for Android 0.22.0
 
 | Setup | Download |
 | --- | --- |
-| Phone only, including updates to Preview | [Preview APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.21.0/RallyLens-0.21-Preview.apk) |
-| Phone paired with a Wear OS watch | [Phone APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.21.0/RallyLens-0.21-Phone.apk) and [Watch APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.21.0/RallyLens-0.21-Watch.apk) |
+| Phone only, including updates to Preview | [Preview APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.22.0/RallyLens-0.22-Preview.apk) |
+| Phone paired with a Wear OS watch | [Phone APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.22.0/RallyLens-0.22-Phone.apk) and [Watch APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.22.0/RallyLens-0.22-Watch.apk) |
 
-These are signed debug builds for testing. Choose one row and update the same app you used previously to keep your local history. If signatures conflict, back up your data before uninstalling. [SHA-256 checksums](https://github.com/FaizanTabassum/rally-lens/blob/main/downloads/0.21.0/SHA256SUMS)
+These are signed debug builds for testing. Choose one row and update the same app you used previously to keep your local history. If signatures conflict, back up your data before uninstalling. [SHA-256 checksums](https://github.com/FaizanTabassum/rally-lens/blob/main/downloads/0.22.0/SHA256SUMS)
+
+**New in 0.22** — During imports the tracker uses foot position and movement to look for a missing player in a closer view. The retrained shot model also uses arm and wrist motion. In our tests the tracker recovered more frames in the opening rally sequence, but the number of marked smashes flagged in both recordings stayed the same.
 
 **Import video** on Home lets you choose a saved match. Tap **Open video**, seek to the rally, then tap your player’s number. Or use **Set up match** for the live camera. Analysis runs on the phone. Rally Lens fetches pose detection assets online and keeps the video on your device.
 
 Leave playback on **Auto** for the first run. It starts at half speed and slows down if the phone is skipping too much of each swing. The selected number stays reserved when the tracker loses sight of you. **Searching** means the video is still playing and counting has paused.
 
-Check **Smashes** under **Shot review** for overhead attempts. A jump or fast downswing can also be a clear, drop or missed contact. The app flags these for review. [See the 0.21 test results and limitations](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/android/README.md#021-import-checks).
+Check **Smashes** under **Shot review** for overhead attempts. A jump or fast downswing can also be a clear, drop or missed contact. The app flags these for review. [See the 0.22 test results and limitations](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/android/README.md#022-import-checks).
 
 ## Watch the tracker
 
@@ -36,11 +38,11 @@ Watch the player in red shoes lift the shuttle, then move forward for a push. Mi
 
 *Half-speed practice footage processed with the Android detector in a desktop simulation. Shot names were added by hand. Faces are blurred and audio is removed.*
 
-**Android 0.21** opens on a dashboard with your latest match. Choose **Matches** for the last seven days of activity or **Coach** for [lift recovery coaching](android/README.md). Use a fixed rear camera, select **Lift recovery** and confirm three lifts from one player selection. Review how your stance changed and where you moved after each lift. The app suggests a six-feed drill to practise the next shot. The focus box also has an optional white shuttle trail.
+**Android 0.22** opens on a dashboard with your latest match. Choose **Matches** for the last seven days of activity or **Coach** for [lift recovery coaching](android/README.md). Use a fixed rear camera, select **Lift recovery** and confirm three lifts from one player selection. Review how your stance changed and where you moved after each lift. The app suggests a six-feed drill to practise the next shot. The focus box also has an optional white shuttle trail.
 
 ## Try the apps
 
-**Paired build · Android and Wear OS 0.21**
+**Paired build · Android and Wear OS 0.22**
 Start the phone and watch separately. Watch recordings transfer to the phone after play. The app still needs live testing for doubles, wrist timing and shot accuracy.
 
 | Goal | Where to start |
@@ -65,7 +67,9 @@ For your first match, choose **All swings**. Tap the number on the player’s ch
 
 ## How accurate is it?
 
-The default phone classifier was tested on **1,775 already-cut shots from six players excluded from training and validation**. The test supplied the hitter and the shot window.
+The 0.22 APKs got 1,215 of 1,775 pre-cut shots right (68.5%). On the separate practice recording, the new model and the previous one both got 19 of 55 usable windows right. See [model evaluation](MOBILE_TRAINING.md) and [import tests](android/README.md#022-import-checks).
+
+The public baseline classifier for local builds was tested on **1,775 already-cut shots from six players excluded from training and validation**. The test supplied the hitter and the shot window.
 
 | Test setting | Shots classified | Accuracy on those shots |
 | --- | ---: | ---: |

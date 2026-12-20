@@ -1,8 +1,64 @@
+// The floor contact of a split step is steadier than the shoulders during
+// a lunge. Keep a short, player-specific court track in frame-height units.
+// Predicted locations only guide the search. They never count as poses.
+class CourtTrack {
+  constructor(p){
+    this.size=p.size
+    this.last=p
+    this.vx=0
+    this.vy=0
+    this.tried=-Infinity
+  }
+  static foot(pose,aspect,size,y){
+    const a=pose[27],b=pose[28]
+    if(!(a?.visibility>.55&&b?.visibility>.55))return null
+    const bottom=Math.max(a.y,b.y)
+    if(bottom<=y+.65*size||bottom>y+3.6*size)return null
+    return {x:(a.x+b.x)*aspect/2,y:bottom}
+  }
+  observe(p){
+    const a=this.last,dt=p.t-a.t
+    if(dt<=0)return
+    this.size=.8*this.size+.2*p.size
+    for(const k of ['x','y']){
+      // Bound velocity when a noisy ankle crosses the other leg.
+      let delta=p[k]-a[k]
+      if(a.foot&&p.foot)delta=.75*delta+.25*(p.foot[k]-a.foot[k])
+      const limit=(k==='x'?8:4)*this.size
+      const v=Math.max(-limit,Math.min(limit,delta/Math.max(dt,1/60)))
+      this['v'+k]=dt>.2?0:.5*this['v'+k]+.5*v
+    }
+    this.last=p
+  }
+  // Two estimates of one body often split apart at the shoulders during
+  // rotation. Merge only if their floor contacts also agree.
+  sameBody(a,b){
+    if(!a.foot||!b.foot)return false
+    const size=Math.min(a.size,b.size)
+    return Math.hypot(a.x-b.x,a.y-b.y)<.55*size&&
+      Math.hypot(a.foot.x-b.foot.x,a.foot.y-b.foot.y)<.32*size&&
+      Math.abs(Math.log(a.size/b.size))<.42
+  }
+  // A fresh view can resolve a pose lost at the edge of a jump or lunge.
+  search(t,width,height){
+    const dt=t-this.last.t
+    if(dt<=0||dt>.55||t-this.tried<.09)return
+    this.tried=t
+    const lead=Math.min(dt,.16)
+    const x=this.last.x+lead*this.vx,y=this.last.y+lead*this.vy
+    const side=Math.min(width,height,Math.max(224,Math.round(height*this.size*(5.6+dt*3))))
+    const left=Math.round(Math.max(0,Math.min(width-side,x*height-.5*side)))
+    const top=Math.round(Math.max(0,Math.min(height-side,y*height-.44*side)))
+    return {left,top,side}
+  }
+}
+
 // Torso coordinates in frame heights. Pose array order can change every frame.
 class PlayerLock {
   constructor(){this.clear()}
   clear(){
-    this.identity=null;this.returning=null;this.crossing=false;this.pending=null;this.recovered=false;this.target=null
+    this.retried=false
+    this.court=null;this.identity=null;this.returning=null;this.crossing=false;this.pending=null;this.recovered=false;this.target=null
     this.lost=false;this.people=[];this.area=null;this.others=[];this.redShoes=false;this.shirt=0
   }
   focusAt(x,y,width,height){
@@ -34,7 +90,7 @@ class PlayerLock {
       const {left,top,side,width:w,height:h}=this.area
       this.moveFocus((left+side/2)/w*width/height,(top+.42*side)/h,width,height)
     }
-    this.target=this.pending=this.returning=null
+    this.court=null;this.target=this.pending=this.returning=null
     this.people=[];this.lost=true;this.crossing=false
   }
   inFocus(x,y){
@@ -47,6 +103,7 @@ class PlayerLock {
     this.pending=null
     this.crossing=false
     this.target=choices[0].p
+    this.court=new CourtTrack(this.target)
     this.redShoes=this.target.red>=.10
     this.lastShoe=this.target.t
     this.shirt=this.target.shirt
@@ -89,7 +146,8 @@ class PlayerLock {
       Math.hypot(p.x-prev.x,p.y-prev.y)<p.size*(.5+3*(t-prev.t))&&
       Math.abs(Math.log(p.size/prev.size))<.28
     p.streak=continuous?prev.streak+1:1
-    if(p.streak<3){this.returning=p;return}
+    const recent=marked&&p.shoe>.1&&this.court&&t-this.court.last.t<.6&&distance(p)<2
+    if(p.streak<(recent?2:3)){this.returning=p;return}
     p.number=id.number;id.samples=6;id.x=p.x;id.y=p.y
     this.target=p;this.others=this.people.filter(q=>q!==p)
     if(marked||this.redShoes)this.lastShoe=t
@@ -97,6 +155,46 @@ class PlayerLock {
     return p.pose
   }
   update(poses,t,aspect,pixels,thumbnail){
+    this.retried=false
+    const pose=this.associate(poses,t,aspect,pixels,thumbnail)
+    if(pose){
+      if(!this.court||this.recovered)this.court=new CourtTrack(this.target)
+      else this.court.observe(this.target)
+    }
+    return pose
+  }
+  retry(poses,crop,t,width,height,pixels,thumbnail){
+    const a=this.target,area=this.area
+    if(!a||!this.court||this.crossing||this.pending||this.lost||!this.identity?.kit||t<=a.t||t-a.t>.55)return
+    if(area&&this.people.length&&!this.redShoes)return
+    // Project the independent pose back into the primary input, so pixels,
+    // clothing comparisons and wrist coordinates all refer to the same view.
+    const w=area?.side||width,h=area?.side||height
+    const mapped=poses.map(raw=>raw.map(p=>({...p,
+      x:(crop.left+crop.side*p.x-(area?.left||0))/w,
+      y:(crop.top+crop.side*p.y-(area?.top||0))/h})))
+    const candidates=mapped.filter(p=>{
+      if(![11,12,23,24].every(i=>p[i]?.visibility>.5))return false
+      const mid=(i,k)=>(p[i][k]+p[i+1][k])/2
+      const x=(mid(11,'x')+mid(23,'x'))/2,y=(mid(11,'y')+mid(23,'y'))/2
+      if(x<.04||x>.96||y<.04||y>.96)return false
+      const kit=area?sampleKit(p,pixels,w,h):thumbnail&&sampleKit(p,thumbnail.data,thumbnail.width,thumbnail.height)
+      if(!kit)return false
+      const error=kitDistance(this.identity.kit,kit)
+      return error<28&&this.identity.rivals.every(q=>kitDistance(q.kit,kit)>error+6)||
+        (this.identity.footwear||this.redShoes)&&kitDistance(this.identity.kit,kit,true)<45&&
+        (area?shoeRed(p,pixels,w,this.court.size*height):
+          shoeRed(p,thumbnail.data,thumbnail.width,this.court.size*thumbnail.height,thumbnail.height))>.07
+    })
+    if(candidates.length!==1)return
+    // Keep other players in the association check even on the recovery pass.
+    const others=this.people.map(q=>!area?q.pose:q.pose.map(p=>({...p,
+      x:(p.x*width-area.left)/w,y:(p.y*height-area.top)/h})))
+    const pose=this.update([...others,candidates[0]],t,width/height,pixels,thumbnail)
+    if(pose)this.retried=true
+    return pose
+  }
+  associate(poses,t,aspect,pixels,thumbnail){
     const pending=this.pending,previous=this.people
     this.pending=null;this.recovered=false
     this.people=[]
@@ -120,7 +218,10 @@ class PlayerLock {
         thumbnail&&sampleKit(raw,thumbnail.data,thumbnail.width,thumbnail.height)
       // Two detections of the same torso should not look like a crossing.
       if(!this.area&&this.people.some(q=>Math.hypot(x-q.x,y-q.y)<.22*size&&Math.abs(q.size-size)<.2*size))continue
-      this.people.push({pose,x,y,size,t,vx:0,vy:0,red,shoe,shirt,kit})
+      const foot=CourtTrack.foot(pose,aspect,size,y)
+      const body={pose,x,y,size,t,vx:0,vy:0,red,shoe,shirt,kit,foot}
+      if(!this.area&&this.court&&this.people.some(q=>this.court.sameBody(q,body)))continue
+      this.people.push(body)
     }
     const a=this.target
     if(!this.identity){
@@ -141,9 +242,20 @@ class PlayerLock {
     const lose=()=>{this.target=null;this.lost=true;this.crossing=false;return this.resume(t)}
     if(dt>.65||dt<0)return lose()
     const lead=Math.min(dt,.12)
-    const ranked=this.people.map(p=>{
+    // A sequence of small size changes can drift from the far pair to the
+    // near pair. Apply the same absolute scale bound used during re-entry.
+    const onCourt=p=>this.identity.size>.075||p.size<=Math.exp(.60)*this.identity.size
+    const ranked=this.people.filter(onCourt).map(p=>{
       const change=Math.abs(Math.log(p.size/a.size))
-      const d=Math.hypot(p.x-a.x-a.vx*lead,p.y-a.y-a.vy*lead)/a.size
+      let d=Math.hypot(p.x-a.x-a.vx*lead,p.y-a.y-a.vy*lead)/a.size
+      // A lunge changes the apparent torso length. A second observation
+      // at the feet can confirm the same athlete during that change.
+      if(!this.area&&p.foot&&a.foot&&this.court&&this.court.last===a){
+        const {vx,vy,size}=this.court
+        const feet=Math.hypot(p.foot.x-a.foot.x-vx*lead,p.foot.y-a.foot.y-vy*lead)/size
+        const body=Math.hypot(p.x-a.x-vx*lead,p.y-a.y-vy*lead)/size
+        d=Math.min(d,.65*body+.35*feet)
+      }
       return {p,cost:d+change*1.5,change}
     }).filter(r=>r.change<.43&&r.cost<.49+Math.min(dt*3,.76)).sort((a,b)=>a.cost-b.cost)
     // An ambiguous crossing needs fresh appearance evidence.
@@ -166,7 +278,7 @@ class PlayerLock {
       !this.people.some(q=>q!==first.p&&Math.hypot(first.p.x-q.x,first.p.y-q.y)<1.1*first.p.size)
     if(this.redShoes&&(this.crossing||!first||first.p.red<.025&&
        !(continuous&&t-this.lastShoe<=.28&&!this.people.some(q=>q.red>=.07)))){
-      const visible=this.people.filter(q=>q.red>=.025)
+      const visible=this.people.filter(q=>onCourt(q)&&q.red>=.025)
       if(visible.length!==1||visible[0].red<.10||this.others.some(q=>q.red>=.025))return
       const q=visible[0]
       if(conflicts(q)||Math.abs(Math.log(q.size/a.size))>.28||Math.hypot(q.x-a.x,q.y-a.y)>1.6*a.size||

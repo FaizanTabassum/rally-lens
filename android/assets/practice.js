@@ -22,7 +22,7 @@ function live(on,imported=false){
 const net=new StrokeNet(window.strokeWeights);
 const lock=new PlayerLock();
 const coach=new RecoveryCoach();
-let detail,overview,lastScan=-Infinity;
+let detail,overview,retryCanvas,backupEngine,lastScan=-Infinity;
 let match=null,until=-1,estimateUntil=-1;
 // Match time follows the source. Pausing or watching at half speed never
 // changes the real duration of a swing, interval or recovery window.
@@ -168,7 +168,7 @@ function trackFrame(engine,t,source=video){
     pixels=detail.getImageData(0,0,side,side).data;
   }
   const poses=engine.detectForVideo(input,performance.now()).landmarks;
-  if((!area||scan)&&poses.length){
+  if((!area||scan)&&(poses.length||url&&backupEngine&&lock.target)){
     overview??=document.createElement('canvas').getContext('2d',{willReadFrequently:true})
     const h=180,w=Math.round(h*canvas.width/canvas.height)
     if(overview.canvas.width!==w||overview.canvas.height!==h){
@@ -178,7 +178,28 @@ function trackFrame(engine,t,source=video){
     thumbnail=overview.getImageData(0,0,w,h)
   }
   if(scan){lock.area=null;lastScan=t}
-  const pose=lock.update(poses,t,canvas.width/canvas.height,pixels,thumbnail);
+  let pose=lock.update(poses,t,canvas.width/canvas.height,pixels,thumbnail)
+  // Only imported video has time for a second pass. Use an independent pose
+  // engine so the moving crop cannot disturb the full-court motion history.
+  if(!pose&&url&&backupEngine&&!scan&&lock.target&&!lock.crossing&&!lock.pending){
+    // Short gaps in an existing zoom are usually one noisy wrist sample.
+    // Avoid changing the crop for a single missed frame.
+    const crop=(!area||t-lock.target.t>.145)&&lock.court?.search(t,canvas.width,canvas.height)
+    if(crop){
+      try{
+        const {left,top,side}=crop
+        retryCanvas??=document.createElement('canvas').getContext('2d')
+        if(retryCanvas.canvas.width!==side)retryCanvas.canvas.width=retryCanvas.canvas.height=side
+        retryCanvas.drawImage(source,left,top,side,side,0,0,side,side)
+        const local=backupEngine.detectForVideo(retryCanvas.canvas,performance.now()).landmarks
+        pose=lock.retry(local,crop,t,canvas.width,canvas.height,pixels,thumbnail)
+      }catch{
+        // A memory-constrained device can continue with the normal detector.
+        backupEngine.close?.()
+        backupEngine=null
+      }
+    }
+  }
   if(scan){
     if(lock.returning)lock.returning.overview=true
     if(pose){
@@ -202,14 +223,15 @@ let runner,loading,run=0,stream,url,loop,lastEvent;
 const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const model='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 
-async function poseModel(){
-  if(runner)return runner;
+async function poseModel(backup=false){
+  if(!backup&&runner)return runner;
   const {FilesetResolver,PoseLandmarker}=await import(base+'/vision_bundle.mjs');
   const files=await FilesetResolver.forVisionTasks(base+'/wasm');
-  runner=await PoseLandmarker.createFromOptions(files,{
-    baseOptions:{modelAssetPath:model,delegate:'CPU'},runningMode:'VIDEO',numPoses:4
+  const modelRunner=await PoseLandmarker.createFromOptions(files,{
+    baseOptions:{modelAssetPath:model,delegate:'CPU'},runningMode:'VIDEO',numPoses:backup?2:4
   });
-  return runner;
+  if(!backup)runner=modelRunner
+  return modelRunner;
 }
 function draw(pose){
   ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -268,7 +290,8 @@ function stopPractice(){
   if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
   video.pause();video.srcObject=null;video.removeAttribute('src');video.load();
   if(url)URL.revokeObjectURL(url);url=null;
-  detail=overview=null;lastScan=-Infinity;lock.clear();resetMotion();draw(null);live(false);message(hint);
+  backupEngine?.close?.();backupEngine=null
+  detail=overview=retryCanvas=null;lastScan=-Infinity;lock.clear();resetMotion();draw(null);live(false);message(hint);
   $('#historyBtn').hidden=!hasReports;
   if(completed){window.replays.finish(completed);hasReports=true;window.saveMatch(completed)}
 }
@@ -294,6 +317,12 @@ async function start(file=null){
     net.background()
     if(file){
       stage='file'
+      if(runner){
+        message('Preparing player tracking…')
+        const backup=await poseModel(true).catch(()=>null)
+        if(id!==run){backup?.close?.();return}
+        backupEngine=backup
+      }
       message('Opening video…')
       openRecording(file,id)
     }else{
@@ -343,7 +372,9 @@ async function start(file=null){
           net.step(previous)
           if(previous>estimateUntil)$('#personal').hidden=true
           personal.observe(previous,p,$('#hand').value==='right'?'Right':'Left',canvas.width,canvas.height)
-          const kind=detector.update(previous,p,$('#hand').value,canvas.width/canvas.height,lock.area,pixels);
+          // A large change of scale between detectors can mimic a strike.
+          // Let the main view confirm wrist movement after recovery.
+          const kind=lock.retried?undefined:detector.update(previous,p,$('#hand').value,canvas.width/canvas.height,lock.area,pixels);
           if(lock.area)drawShuttle(detector.trail);
           match.frame(url?previous:now(),true,kind);
           if(kind){
@@ -357,7 +388,7 @@ async function start(file=null){
             window.replays.mark(previous,match.events.at(-1)[0],detector,guess,result)
             if(guess){estimateUntil=previous+.5;$('#personal').hidden=false;$('#personal').textContent='Model estimate · '+guess}
             until=previous+.85;lastEvent=result.possibleSmash?'Possible smash':kind==='Backhands'?'Possible backhand':'Swing';refresh()
-          }else if(detector.followThrough&&match.suggestSmash(match.results.at(-1))){
+          }else if(!lock.retried&&detector.followThrough&&match.suggestSmash(match.results.at(-1))){
             lastEvent='Possible smash';until=previous+.85;refresh()
           }
           if(!match.reviewFirst)

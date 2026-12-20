@@ -601,6 +601,74 @@ console.log('Background classification parity, review-first, timeout, late reply
 }
 console.log('Automatic full-court search and focus relocation passed')
 
+// Gradual changes in apparent size cannot take a far-side lock to the front pair.
+{
+ const lock=new Lock()
+ function body(size){
+   const p=player(.5)
+   p[11].y=p[12].y=.5-size/2
+   p[23].y=p[24].y=.5+size/2
+   return p
+ }
+ lock.update([body(.05)],0,1)
+ assert(lock.select(.5,.5))
+ assert(lock.update([body(.066)],.07,1))
+ assert(lock.update([body(.085)],.14,1))
+ assert(!lock.update([body(.104)],.21,1))
+ assert(lock.update([body(.07)],.28,1))
+ assert.equal(lock.target.number,1)
+}
+
+// A local pose must map back to the selected athlete in the full image.
+// Repeated, ambiguous, stale or unrelated crops must never earn a hit.
+{
+ const lock=new Lock(),a=player(.4)
+ a[27].y=a[28].y=.9
+ function view(colour){
+   const data=new Uint8ClampedArray(160*90*4)
+   for(let i=0;i<data.length;i+=4)data.set([...colour,255],i)
+   return {width:160,height:90,data}
+ }
+ const kit=view([30,50,95])
+ lock.update([a],0,16/9,null,kit)
+ assert(lock.select(.4*16/9,.6))
+ const moved=a.map(p=>({...p,x:p.x+.015}))
+ assert(lock.update([moved],.07,16/9,null,kit))
+ assert(lock.court.vx>0)
+ assert(!lock.update([],.14,16/9,null,kit))
+ const crop=lock.court.search(.14,1280,720)
+ const local=moved.map(q=>({...q,x:(q.x*1280-crop.left)/crop.side,y:(q.y*720-crop.top)/crop.side}))
+ const retry=(poses,thumb=kit)=>lock.retry(poses,crop,.14,1280,720,null,thumb)
+ assert(!retry([local],view([200,180,20])))
+ assert(!retry([local,local]))
+ assert(!lock.court.search(.15,1280,720),'throttle repeat detection')
+ const recovered=retry([local])
+ assert(Math.abs(recovered[11].x-moved[11].x)<1e-6)
+ assert(lock.retried&&lock.target.number===1)
+ assert(!lock.court.search(.82,1280,720),'no extrapolation after a long absence')
+ lock.update([],.9,16/9,null,kit)
+ assert(lock.lost&&!lock.retried&&!retry([local]))
+ lock.clear()
+ assert.equal(lock.court,null)
+}
+{
+ const host=boot(),run=code=>vm.runInContext(code,host.env)
+ const picture={width:320,height:180,data:new Uint8ClampedArray(320*180*4).fill(60)}
+ const crop={canvas:{},drawImage(){},getImageData:()=>picture}
+ Object.assign(host.nodes.canvas,{width:1280,height:720})
+ host.env.frame=player(.5)
+ host.env.engine={detectForVideo:()=>({landmarks:[host.env.frame]})}
+ host.env.document.createElement=()=>({getContext:()=>crop})
+ run("url='blob:match';trackFrame(engine,0);lock.select(8/9,.6)")
+ host.env.engine.detectForVideo=()=>({landmarks:[]})
+ run('backupEngine={detectForVideo(){throw Error("unavailable")}}')
+ assert(!run('trackFrame(engine,.1).pose'))
+ assert(run('lock.identity && !backupEngine'))
+ host.env.engine.detectForVideo=()=>({landmarks:[host.env.frame]})
+ assert(run('trackFrame(engine,.15).pose'))
+}
+console.log('Court motion, recovery geometry, identity checks and detector fallback passed')
+
 // Import runs through the real setup, tracking and report code. Stand in for
 // WebView's file picker, media decoder, camera permission and pose runtime.
 async function testImport(){

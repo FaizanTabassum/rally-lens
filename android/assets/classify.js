@@ -3,9 +3,9 @@ class StrokeNet {
   constructor(model){
     this.model=model
     if(model.kind==='strokes'){
-      // Phase 17 phone exports contain only raw-pose temporal networks.
+      // A motion member augments the same raw 12-joint input on the phone.
       this.nets=model.models.map(m=>{
-        if(m.kind!=='tcn'||m.mean.length!==24||m.labels.join('|')!==model.labels.join('|'))
+        if(m.kind!=='tcn'||m.mean.length!==(m.motion?52:24)||m.labels.join('|')!==model.labels.join('|'))
           throw Error('Incompatible phone model')
         return new StrokeNet(m)
       })
@@ -81,6 +81,18 @@ class StrokeNet {
     })
     return z
   }
+  // Match predict.stroke_motion, including one-sided endpoint differences.
+  motion(seq){
+    return seq.map((row,t)=>{
+      const before=seq[Math.max(0,t-1)],after=seq[Math.min(seq.length-1,t+1)]
+      const span=t===0||t===seq.length-1?1:2
+      const delta=row.slice(0,12).map((_,j)=>(after[j]-before[j])/span)
+      const diff=(a,b)=>row.slice(a,a+4).map((v,j)=>v-row[b+j])
+      const lengths=(v,i)=>[Math.hypot(v[i],v[i+1]),Math.hypot(v[i+2],v[i+3])]
+      const reach=diff(8,0)
+      return row.concat(diff(4,0),diff(8,4),reach,lengths(reach,0),delta,lengths(delta,8))
+    })
+  }
   logits(seq){
     if(this.nets){
       const {bias,temperature}=this.model
@@ -88,7 +100,8 @@ class StrokeNet {
       return bias.map((b,i)=>(b+votes.reduce((sum,v)=>sum+v[i],0)/votes.length)/temperature)
     }
     const {kind,mean,scale}=this.model
-    const x=seq.map(row=>row.map((v,i)=>Math.min(6,Math.max(-6,(v-mean[i])/scale[i]))))
+    const inputs=this.model.motion?this.motion(seq):seq
+    const x=inputs.map(row=>row.map((v,i)=>Math.min(6,Math.max(-6,(v-mean[i])/scale[i]))))
     return kind==='tcn'?this.temporal(x):this.legacy(x)
   }
   predict(seq){
