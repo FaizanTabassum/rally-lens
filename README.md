@@ -2,16 +2,16 @@
 
 Rally Lens is an open-source badminton tracker. Follow a player, find possible swings and review short replays to see which shots the player used.
 
-## Get Rally Lens for Android 0.26.0
+## Get Rally Lens for Android 0.27.0
 
 | Setup | Download |
 | --- | --- |
-| Phone only, including updates to Preview | [Preview APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.26.0/RallyLens-0.26-Preview.apk) |
-| Phone paired with a Wear OS watch | [Phone APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.26.0/RallyLens-0.26-Phone.apk) and [Watch APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.26.0/RallyLens-0.26-Watch.apk) |
+| Phone only, including updates to Preview | [Preview APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.27.0/RallyLens-0.27-Preview.apk) |
+| Phone paired with a Wear OS watch | [Phone APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.27.0/RallyLens-0.27-Phone.apk) and [Watch APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.27.0/RallyLens-0.27-Watch.apk) |
 
-These are signed debug builds for testing. Choose one row and update the same app you used previously to keep your local history. If signatures conflict, back up your data before uninstalling. [SHA-256 checksums](https://github.com/FaizanTabassum/rally-lens/blob/main/downloads/0.26.0/SHA256SUMS)
+These are signed debug builds for testing. Choose one row and update the same app you used previously to keep your local history. If signatures conflict, back up your data before uninstalling. [SHA-256 checksums](https://github.com/FaizanTabassum/rally-lens/blob/main/downloads/0.27.0/SHA256SUMS)
 
-**New in 0.26** — Live counts, match reports and replay filters now cover 12 shot types. Backhand describes the swing side, so a backhand drive counts as a drive. Choose **Import video** for one player or **Doubles review** to check shuttle turns for a pair.
+**New in 0.27** — Import video uses decoded frame times when available. For a focused player with a yellow shuttle, the detector checks for short serves, stretched returns and the racket moving back into position. Mark an extra swing as **no hit** in Shot review and tap **Submit** to remove it from your totals.
 
 **Import video** on Home lets you choose a saved match. Tap **Open video**, seek to the rally, then tap your player’s number. Or use **Set up match** for the live camera. Analysis runs on the phone. Rally Lens fetches pose detection assets online and keeps the video on your device.
 
@@ -19,7 +19,7 @@ Leave playback on **Auto** for the first run. It starts at half speed and slows 
 
 Open **Save clips for → All swings** to review every detected swing. Updates keep your existing filters. Reimport an older recording to use the new analysis. Open **Shot timeline** to check suggestions and correct them in the replays. Turn off **Save replays** for stats only.
 
-**Accuracy in testing** — On 44 practice excerpts, the single-player mode suggested the correct shot family for 30 of 63 marked contacts. On 36 tournament excerpts it got 4 of 62 right. These totals include tentative suggestions. The checks ran on a computer using the packaged Android scripts. Physical device testing is still pending.
+**Import tests** — On 80 excerpts with 125 marked contacts, extra counts fell from 45 to 30 at 15 samples per second and from 62 to 46 at 30. Correctly timed contacts rose from 69 to 71 and from 61 to 63, respectively. Distant tournament play still has frequent misses. These desktop checks measure timing within 200 ms. Shot naming accuracy was unchanged. Physical Android testing is pending.
 
 ## Watch the tracker
 
