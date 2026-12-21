@@ -2,16 +2,16 @@
 
 Rally Lens is an open-source badminton tracker. Follow a player, find possible swings and review short replays to see which shots the player used.
 
-## Get Rally Lens for Android 0.28.0
+## Get Rally Lens for Android 0.29.0
 
 | Setup | Download |
 | --- | --- |
-| Phone only, including updates to Preview | [Preview APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.28.0/RallyLens-0.28-Preview.apk) |
-| Phone paired with a Wear OS watch | [Phone APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.28.0/RallyLens-0.28-Phone.apk) and [Watch APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.28.0/RallyLens-0.28-Watch.apk) |
+| Phone only, including updates to Preview | [Preview APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.29.0/RallyLens-0.29-Preview.apk) |
+| Phone paired with a Wear OS watch | [Phone APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.29.0/RallyLens-0.29-Phone.apk) and [Watch APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.29.0/RallyLens-0.29-Watch.apk) |
 
-These are signed debug builds for testing. Choose one row and update the same app you used previously to keep your local history. If signatures conflict, back up your data before uninstalling. [SHA-256 checksums](https://github.com/FaizanTabassum/rally-lens/blob/main/downloads/0.28.0/SHA256SUMS)
+These are signed debug builds for testing. Choose one row and update the same app you used previously to keep your local history. If signatures conflict, back up your data before uninstalling. [SHA-256 checksums](https://github.com/FaizanTabassum/rally-lens/blob/main/downloads/0.29.0/SHA256SUMS)
 
-**New in 0.28** — When a distant player is hard to see, Import video tries a closer view before selection and during recovery. A shirt colour check helps prevent switches between teammates with similar shoes. Yellow shuttle tracking filters stationary patches and checks the flight path after a brief obstruction. Reimport a recording to use the update.
+**New in 0.29** — Import video checks the recording’s audio for sharp impacts to help confirm visible strokes when tracking a yellow shuttle. The app also checks nearby frames for rising returns and filters low racket resets. Audio stays on the phone. Silent imports use visual tracking. Reimport your video to use the update.
 
 **Import video** on Home lets you choose a saved match. Tap **Open video**, seek to the rally, then tap your player’s number. Or use **Set up match** for the live camera. Analysis runs on the phone. Rally Lens fetches pose detection assets online and keeps the video on your device.
 
@@ -19,7 +19,9 @@ Leave playback on **Auto** for the first run. It starts at half speed and slows 
 
 Open **Save clips for → All swings** to review every detected swing. Updates keep your existing filters. Reimport an older recording to use the new analysis. Open **Shot timeline** to check suggestions and correct them in the replays. Turn off **Save replays** for stats only.
 
-**Import tests** — In desktop replays of 80 excerpts with 125 marked contacts, extra counts fell from 30 to 20 at 15 samples per second and from 46 to 29 at 30. Timing matches within 200 ms changed from 71 to 68 and from 63 to 64, respectively. Practice totals held steady. Two earlier matches in one doubles clip followed the teammate. Timing alone cannot verify who hit the shuttle. Distant tournament footage still has frequent misses. Shot naming showed no overall improvement. Physical Android testing is pending.
+**Import tests** — On 80 familiar excerpts with 125 marked contacts, 0.29 matched 71 contacts and counted 13 extras at 15 samples per second, compared with 68 matches and 20 extras in 0.28. At 30 samples per second, matches rose from 64 to 68 and extras fell from 29 to 22. Each trigger could match one contact within 200 ms. Correct shot family suggestions, including tentative labels, rose from 33 to 39 at 15 samples per second and from 20 to 32 at 30. Timing cannot confirm player identity. Distant tournament footage remains difficult, with 16 of 62 contacts matched at either rate.
+
+**12 shot types** — On a separate test with known contact windows, the top prediction was correct for 1,224 of 1,775 strokes (69.0%), up from 1,215 (68.5%). Push and drive recall improved. Cross-net recall stayed at 36%, and smash recall fell from 76% to 70%. These are desktop checks. Phone and watch testing is still pending.
 
 ## Watch the tracker
 
