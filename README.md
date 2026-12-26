@@ -2,26 +2,37 @@
 
 Rally Lens is an open-source badminton tracker. Follow a player, find possible swings and review short replays to see which shots the player used.
 
-## Get Rally Lens for Android 0.31.0
+## Get Rally Lens for Android 0.33.0
 
 | Setup | Download |
 | --- | --- |
-| Phone only, including updates to Preview | [Preview APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.31.0/RallyLens-0.31-Preview.apk) |
-| Phone paired with a Wear OS watch | [Phone APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.31.0/RallyLens-0.31-Phone.apk) and [Watch APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.31.0/RallyLens-0.31-Watch.apk) |
+| Phone only, including updates to Preview | [Preview APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.33.0/RallyLens-0.33-Preview.apk) |
+| Phone paired with a Wear OS watch | [Phone APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.33.0/RallyLens-0.33-Phone.apk) and [Watch APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.33.0/RallyLens-0.33-Watch.apk) |
 
-These are signed debug builds for testing. Choose one row and update the same app you used previously to keep your local history. If signatures conflict, back up your data before uninstalling. [SHA-256 checksums](https://github.com/FaizanTabassum/rally-lens/blob/main/downloads/0.31.0/SHA256SUMS)
+These are signed debug builds for testing. Choose one row and update the same app you used previously to keep your local history. If signatures conflict, back up your data before uninstalling. [SHA-256 checksums](https://github.com/FaizanTabassum/rally-lens/blob/main/downloads/0.33.0/SHA256SUMS)
 
-**New in 0.31** — Imported videos now pause after 1.5 seconds without a reliable player match. The video rewinds to the start of the gap or the last counted swing, whichever came later. Your counts stay intact. Tap your player to continue. If they’re off screen, press Play until they return. A new elbow and wrist check can catch some compact returns.
+**New in 0.33** · Offline analysis checks a tighter view when a player with distinctive footwear briefly disappears. It also looks back at the shuttle’s approach to catch short serves, stretched returns and some overheads. A stationary racket hand and still hips help rule out a partner’s swing. The 12-shot classifier and watch recorder are unchanged.
 
-**Import video** on Home opens a saved match. Choose the racket hand, camera angle and shuttle colour. Leave playback on **Auto** and start just before the first serve. Tap the player’s torso. If multiple people are close, tap the correct number to confirm. Use **Change player** if the marker follows someone else.
+### Import a recording
 
-**Fix a count** with **+ Shot** during playback, or use **Shot timeline → Add missed shot** in the report with the original video time. Choose any of the 12 shot types or **No hit** to remove an extra swing. Timeline edits update the report and history, even when **Save replays** is off. Enable **All swings** to keep silent replays of automatic detections.
+1. Choose **Import video** and select a local recording. Connect to the internet for the first setup so the phone can install the tracking files. The recording stays on the phone.
+2. Choose your camera angle, racket hand and shuttle colour. Enable **Save replays** with **All swings** or select individual shot filters.
+3. Leave **Offline** selected, seek to just before the first serve and tap your player. Tap their number if asked. The phone works through the recording at its own pace. Keep the app open. Switching apps pauses analysis. Tap **Resume** to continue.
+4. If tracking pauses, tap the player again. If offline decoding stops, tap **Play** to continue in playback mode. The report shows the offline frame count and flags a fallback.
+5. Use **+ Shot** during analysis or **Shot timeline → Add missed shot** afterward. Choose **No hit** to remove an extra count. Use **Play** to review a clip, **Keep in Gallery** to export it or **Delete** and confirm to remove it from the app.
 
-Video stays on the device. Automatic tracking needs online pose assets. If loading fails you can still play the video and mark shots manually. Reopen the recording with internet access for automatic analysis. Old reports retain their original detections.
+### Desktop checks
 
-**Import tests** — On 80 familiar excerpts with 125 marks, 0.31 matched 76 contacts within 200 ms at each test rate. At 15 samples per second, 0.30 matched 75 and extra counts fell from 13 to 12. At 30 samples per second, 0.30 matched 73 and extras stayed at 23. These desktop tests used scripted player selections. The tournament recording remains difficult, with only 18 and 20 timing matches out of 62. Timing alone cannot verify the player or stroke.
+The same 80 familiar excerpts were used for both versions. A detection matches one marked contact if it falls within 200 ms. A timing match can still belong to the wrong player. The last column counts matches with the correct shot family, including tentative suggestions and grouping both serves together.
 
-**12 shot types** — The underlying classifier is unchanged. It got 1,234 of 1,775 labels right on examples with known contact times. On the 125 import marks, 43 shot families matched at the lower rate and 38 at the higher rate, including tentative suggestions and grouping both serves together. Physical phone and watch testing is pending.
+| Recording | Marked | Matched | Missed | Extra counts | Correct family |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Practice · 0.32 | 63 | 53 | 10 | 7 | 32 |
+| Practice · 0.33 | 63 | 57 | 6 | 5 | 34 |
+| Tournament · 0.32 | 62 | 20 | 42 | 19 | 5 |
+| Tournament · 0.33 | 62 | 20 | 42 | 18 | 5 |
+
+All four additional matches came from practice clips used during development. On the 24 comparison excerpts, the totals stayed the same. Tournament footage remains difficult. These are development tests with scripted player selections, desktop video decoding and the app detector. They do not establish full-match accuracy on a phone. The new shuttle checks use yellow-shuttle footage. White-shuttle tracking still provides a visual trail only.
 
 ## Watch the tracker
 
@@ -46,13 +57,13 @@ Watch the player in red shoes lift the shuttle, then move forward for a push. Mi
 
 Your player keeps the same number during an exit. The app pauses counting and looks for a confident match when they return. Review swing estimates, confirm shots and open the lift recovery drill from the new dashboard. The examples above show an earlier tracker.
 
-[Import guide](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/android/README.md#import-a-video) · [Earlier tracking tests](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/android/README.md#023-import-checks) · [Android and Wear OS source](https://github.com/FaizanTabassum/rally-lens/tree/feature/training-loop)
+[Import guide](#import-a-recording) · [Earlier tracking tests](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/android/README.md#023-import-checks) · [Earlier Android and Wear OS source](https://github.com/FaizanTabassum/rally-lens/tree/feature/training-loop)
 
 ## Choose a starting point
 
 | I want to… | Start here |
 | --- | --- |
-| Analyse a video saved on my phone | [Import a video](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/android/README.md#import-a-video) |
+| Analyse a video saved on my phone | [Import a video](#import-a-recording) |
 | Track a match with my phone or watch | [Paired app setup](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/wear/README.md) |
 | Review an existing video and event list | [Browser review](EXPERIMENTS.md#phone-browser-practice-and-review) |
 | Run a trained model on a skeleton clip | [Laptop setup](EXPERIMENTS.md#use-the-trained-models) |
