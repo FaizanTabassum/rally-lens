@@ -2,16 +2,16 @@
 
 Rally Lens is an open-source badminton tracker. Follow a player, find possible swings and review short replays to see which shots the player used.
 
-## Get Rally Lens for Android 0.33.0
+## Get Rally Lens for Android 0.34.0
 
 | Setup | Download |
 | --- | --- |
-| Phone only, including updates to Preview | [Preview APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.33.0/RallyLens-0.33-Preview.apk) |
-| Phone paired with a Wear OS watch | [Phone APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.33.0/RallyLens-0.33-Phone.apk) and [Watch APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.33.0/RallyLens-0.33-Watch.apk) |
+| Phone only, including updates to Preview | [Preview APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.34.0/RallyLens-0.34-Preview.apk) |
+| Phone paired with a Wear OS watch | [Phone APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.34.0/RallyLens-0.34-Phone.apk) and [Watch APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.34.0/RallyLens-0.34-Watch.apk) |
 
-These are signed debug builds for testing. Choose one row and update the same app you used previously to keep your local history. If signatures conflict, back up your data before uninstalling. [SHA-256 checksums](https://github.com/FaizanTabassum/rally-lens/blob/main/downloads/0.33.0/SHA256SUMS)
+These are signed debug builds for testing. Choose one row and update the same app you used previously to keep your local history. If signatures conflict, back up your data before uninstalling. [SHA-256 checksums](https://github.com/FaizanTabassum/rally-lens/blob/main/downloads/0.34.0/SHA256SUMS)
 
-**New in 0.33** · Offline analysis checks a tighter view when a player with distinctive footwear briefly disappears. It also looks back at the shuttle’s approach to catch short serves, stretched returns and some overheads. A stationary racket hand and still hips help rule out a partner’s swing. The 12-shot classifier and watch recorder are unchanged.
+**New in 0.34** · The phone has an updated 12-shot classifier. Offline analysis checks a yellow shuttle’s direction around contact and uses impact audio when available. For a player with distinctive red shoes, the tracker remembers a few views of the shirt and shorts to help find the same player after a turn. The replay controls and watch recorder are unchanged.
 
 ### Import a recording
 
@@ -23,16 +23,20 @@ These are signed debug builds for testing. Choose one row and update the same ap
 
 ### Desktop checks
 
-The same 80 familiar excerpts were used for both versions. A detection matches one marked contact if it falls within 200 ms. A timing match can still belong to the wrong player. The last column counts matches with the correct shot family, including tentative suggestions and grouping both serves together.
+Both versions processed the same 80 excerpts with scripted player selections. Each marked contact can match one detection within 200 ms. A timing match can still belong to the wrong player. The last column counts matches with the correct shot family, including **possible** suggestions and grouping both serves together.
 
-| Recording | Marked | Matched | Missed | Extra counts | Correct family |
+| Recording | Marked | Matched | Missed | Extras | Correct family |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Practice · 0.32 | 63 | 53 | 10 | 7 | 32 |
 | Practice · 0.33 | 63 | 57 | 6 | 5 | 34 |
-| Tournament · 0.32 | 62 | 20 | 42 | 19 | 5 |
+| Practice · 0.34 | 63 | 57 | 6 | 5 | 40 |
 | Tournament · 0.33 | 62 | 20 | 42 | 18 | 5 |
+| Tournament · 0.34 | 62 | 20 | 42 | 18 | 5 |
 
-All four additional matches came from practice clips used during development. On the 24 comparison excerpts, the totals stayed the same. Tournament footage remains difficult. These are development tests with scripted player selections, desktop video decoding and the app detector. They do not establish full-match accuracy on a phone. The new shuttle checks use yellow-shuttle footage. White-shuttle tracking still provides a visual trail only.
+All six additional correct suggestions were tentative and came from development clips. One previously undecided push received an incorrect block suggestion. Results on 24 excerpts kept aside for comparison this round were unchanged. In a separate 32-second run through part of the practice recording, the longest gap without a pose fell from 1.37 to 1.10 seconds. Both versions found five of the six marked contacts.
+
+**Classifier only** · Given the hitter and 1,775 pre-cut shots from players outside training, the first choice was right 1,243 times (70.0%), up from 1,234 (69.5%). At a score of 0.70 or higher, 795 of 950 accepted choices were right (83.7%). Cross-net shots, drives and pushes remain difficult.
+
+These tests used desktop decoding and simulated phone controls. Full matches and on-device performance still need testing. White-shuttle tracking provides a visual trail only.
 
 ## Watch the tracker
 
@@ -87,10 +91,10 @@ The public training archive supplies the player and the clip boundaries. It cont
 | [12 stroke families](artifacts/metrics.json) | 61.6% | A labelled hitter and a pre-cut shot |
 | [Three overhead strokes](artifacts/blend.json) | 71.5% | A shot already known to be a smash, clear or drop |
 
-The second task has fewer possible answers. Neither number measures missed swings, false alarms or tracking accuracy in a full match. The [phone model](https://github.com/FaizanTabassum/rally-lens/blob/feature/training-loop/MOBILE_TRAINING.md) has its own evaluation with unseen players.
+The second task has fewer possible answers. Neither number measures missed swings, false alarms or tracking accuracy in a full match. See the [Android 0.34 checks](#desktop-checks) for the phone results.
 
 ## What’s next
 
-Test how well a pretrained video encoder distinguishes similar movements, then compare it with pose estimates on the same matches. Watch recordings are currently separate from camera events. Synchronized coaching remains in development.
+Check hitter identity through doubles crossings and measure misses, extra counts and shot labels on new full rallies. Watch recordings are currently separate from camera events. Synchronized coaching remains in development.
 
 [Detailed experiments and data credits](EXPERIMENTS.md) · [Product roadmap](ROADMAP.md)
