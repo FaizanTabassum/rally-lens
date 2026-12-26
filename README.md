@@ -2,16 +2,16 @@
 
 Rally Lens is an open-source badminton tracker. Follow a player, find possible swings and review short replays to see which shots the player used.
 
-## Get Rally Lens for Android 0.34.0
+## Get Rally Lens for Android 0.35.0
 
 | Setup | Download |
 | --- | --- |
-| Phone only, including updates to Preview | [Preview APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.34.0/RallyLens-0.34-Preview.apk) |
-| Phone paired with a Wear OS watch | [Phone APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.34.0/RallyLens-0.34-Phone.apk) and [Watch APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.34.0/RallyLens-0.34-Watch.apk) |
+| Phone only, including updates to Preview | [Preview APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.35.0/RallyLens-0.35-Preview.apk) |
+| Phone paired with a Wear OS watch | [Phone APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.35.0/RallyLens-0.35-Phone.apk) and [Watch APK](https://raw.githubusercontent.com/FaizanTabassum/rally-lens/main/downloads/0.35.0/RallyLens-0.35-Watch.apk) |
 
-These are signed debug builds for testing. Choose one row and update the same app you used previously to keep your local history. If signatures conflict, back up your data before uninstalling. [SHA-256 checksums](https://github.com/FaizanTabassum/rally-lens/blob/main/downloads/0.34.0/SHA256SUMS)
+These are signed debug builds for testing. Choose one row and update the same app you used previously to keep your local history. If signatures conflict, back up your data before uninstalling. [SHA-256 checksums](https://github.com/FaizanTabassum/rally-lens/blob/main/downloads/0.35.0/SHA256SUMS)
 
-**New in 0.34** · The phone has an updated 12-shot classifier. Offline analysis checks a yellow shuttle’s direction around contact and uses impact audio when available. For a player with distinctive red shoes, the tracker remembers a few views of the shirt and shorts to help find the same player after a turn. The replay controls and watch recorder are unchanged.
+**New in 0.35** · Offline imports follow a yellow shuttle through brief gaps in player tracking. The app checks the player’s hand position before counting a serve. It also checks whether a shuttle flew past the racket or a nearby partner was more likely to have hit it. The 12-shot classifier, replay controls and watch recorder are unchanged.
 
 ### Import a recording
 
@@ -27,14 +27,16 @@ Both versions processed the same 80 excerpts with scripted player selections. Ea
 
 | Recording | Marked | Matched | Missed | Extras | Correct family |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Practice · 0.33 | 63 | 57 | 6 | 5 | 34 |
 | Practice · 0.34 | 63 | 57 | 6 | 5 | 40 |
-| Tournament · 0.33 | 62 | 20 | 42 | 18 | 5 |
+| Practice · 0.35 | 63 | 59 | 4 | 3 | 42 |
 | Tournament · 0.34 | 62 | 20 | 42 | 18 | 5 |
+| Tournament · 0.35 | 62 | 21 | 41 | 17 | 5 |
 
-All six additional correct suggestions were tentative and came from development clips. One previously undecided push received an incorrect block suggestion. Results on 24 excerpts kept aside for comparison this round were unchanged. In a separate 32-second run through part of the practice recording, the longest gap without a pose fell from 1.37 to 1.10 seconds. Both versions found five of the six marked contacts.
+The app recovered two practice serves and one tournament return. It removed three extra counts and kept every previously matched contact. All gains came from development excerpts. Totals on the 24 comparison excerpts stayed the same. Tournament footage remains difficult.
 
-**Classifier only** · Given the hitter and 1,775 pre-cut shots from players outside training, the first choice was right 1,243 times (70.0%), up from 1,234 (69.5%). At a score of 0.70 or higher, 795 of 950 accepted choices were right (83.7%). Cross-net shots, drives and pushes remain difficult.
+Both versions also produced the same four detections across three additional practice segments totalling 79 seconds. They caught an overhead during a doubles crossing. They also counted a shuttle pickup and a return between points. Use **No hit** to remove these from the report.
+
+**Classifier only** · Given the hitter and 1,775 pre-cut shots from players outside training, the first choice was right 1,243 times (70.0%). At a score of 0.70 or higher, 795 of 950 accepted choices were right (83.7%). Cross-net shots, drives and pushes remain difficult.
 
 These tests used desktop decoding and simulated phone controls. Full matches and on-device performance still need testing. White-shuttle tracking provides a visual trail only.
 
@@ -91,10 +93,10 @@ The public training archive supplies the player and the clip boundaries. It cont
 | [12 stroke families](artifacts/metrics.json) | 61.6% | A labelled hitter and a pre-cut shot |
 | [Three overhead strokes](artifacts/blend.json) | 71.5% | A shot already known to be a smash, clear or drop |
 
-The second task has fewer possible answers. Neither number measures missed swings, false alarms or tracking accuracy in a full match. See the [Android 0.34 checks](#desktop-checks) for the phone results.
+The second task has fewer possible answers. Neither number measures missed swings, false alarms or tracking accuracy in a full match. See the [Android 0.35 checks](#desktop-checks) for the phone results.
 
 ## What’s next
 
-Check hitter identity through doubles crossings and measure misses, extra counts and shot labels on new full rallies. Watch recordings are currently separate from camera events. Synchronized coaching remains in development.
+Separate play from shuttle pickups and returns between points. Check hitter identity, misses and extra counts on new full rallies. Watch recordings are currently separate from camera events. Synchronized coaching remains in development.
 
 [Detailed experiments and data credits](EXPERIMENTS.md) · [Product roadmap](ROADMAP.md)
